@@ -198,6 +198,130 @@ internal static class SaiKeyEditor
         Check(removed==2,"shutdown releases remaining hotkeys");
     }
 
+    static void Schemes()
+    {
+        string folder = Path.GetDirectoryName(pen), line = Path.Combine(folder,"2.saitdat");
+        Func<int,int,bool> native=(a,b)=>File.ReadAllText(pen).Contains("vkc=I:"+a+"\n") &&
+            File.ReadAllText(line).Contains("vkc=I:"+b+"\n");
+        Func<int,int,bool> alias=(id,key)=>((IEnumerable)Call(keys,"Active",Read<object>(sync,"Current")))
+            .Cast<object>().Any(m=>Field<int>(m,"Id")==id && Field<int>(m,"After")==key);
+        Click("键位方案");
+        Visible(Button("保存方案"));
+        Capture("plans-empty");
+        Click("填入插画");
+        Click("保存方案");
+        Visible(Button("查看方案 插画"));
+        Check(!Button("当前方案").IsEnabled && ((IList)Call(keys,"LoadSchemes")).Count==1,"saved initial scheme");
+        Field<TextBox>(sheet,"schemeField").Text="插画";
+        Click("保存方案");
+        Check(Field<TextBlock>(sheet,"summary").Text.Contains("同名"),"duplicate requires explicit replace");
+        Field<TextBox>(sheet,"schemeField").Clear();
+        KeyPress(Key.Escape);
+        Click("选键 D");
+        Check(Field<int>(Selected(),"Id")==2 && native('Q','D'),"idle occupied key locates other tool without writing");
+        Visible(Button("交换键位"));
+        Click("定位 起稿铅笔");
+        Check(Field<int>(Selected(),"Id")==1,"conflict owner link navigates back");
+        Record(Key.E);
+        Check(Find<Button>(root,"定位 橡皮擦")!=null && Find<Button>(root,"定位 双线发丝")!=null &&
+            Button("交换键位").Visibility==Visibility.Collapsed,"shared key lists both tools and forbids swap");
+        Capture("keys-shared");
+        Record(Key.D);
+        Click("交换键位");
+        Check(Read<int>(keys,"PendingCount")==2 && native('Q','D') && alias(1,'D') && alias(2,'Q'),
+            "both temporary mappings while host remains open");
+        var liveType=keys.Assembly.GetType("AtriKeys.SaiLiveKeys",true);
+        int unregisters=0;
+        var router=Activator.CreateInstance(liveType,I,null,new object[]{
+            new Func<IntPtr>(()=>new IntPtr(1)),new Action<int>(chord=>{}),
+            new Func<int,int,bool>((id,chord)=>chord!='Q'),new Action<int>(id=>unregisters++),
+            new Func<int,bool>(key=>false),new Func<int[],bool>(events=>false)},null);
+        Check(unregisters==1 && !(bool)Call(router,"Claims",(int)'D'),"unavailable key releases both sides of a swap");
+        ((IDisposable)router).Dispose();
+        Choose(4);Record(Key.P);Click("同步到 SAI2");
+        Check(Read<int>(keys,"PendingCount")==3 && alias(4,'P'),"another brush can join a pending swap");
+        Click("同步记录");
+        Visible(Button("取消整组"));
+        Capture("plans-wait");
+        Click("取消整组");
+        Check(Read<int>(keys,"PendingCount")==0 && !alias(1,'D') && native('Q','D'),"paired cancellation");
+        Click("返回键位");
+        Choose(1); Record(Key.D); Click("交换键位");
+        KeyPress(Key.Escape);
+        var linked=Read<object>(sync,"Current");
+        Call(sync,"Disconnect");
+        Check(Read<int>(keys,"PendingCount")==0 && ((IList)Call(keys,"LoadSchemes")).Count==0,"detached scheme is hidden");
+        Call(sync,"Link",linked,true);
+        Wait(()=>!Read<bool>(sync,"Busy"),"reload queue");
+        Check(Read<int>(keys,"PendingCount")==2 && alias(1,'D') && ((IList)Call(keys,"LoadSchemes")).Count==1,
+            "per-profile exchange and scheme reopened");
+        Click("SAI2 键位");
+        sheet=Field<object>(studio,"keySheet");
+        host=false;
+        Call(keys,"TryApply");
+        Wait(()=>!Read<bool>(keys,"Writing"),"apply swap");
+        Check(native('D','Q') && Read<int>(keys,"PendingCount")==0,"both changed after exit");
+        Click("同步记录");
+        Visible(Button("恢复整组"));
+        Click("键位方案");
+        Click("填入线稿");
+        Click("保存方案");
+        Click("查看方案 插画");
+        Visible(Button("应用方案"));
+        Visible(Button("切换到 插画"));
+        Check(AutomationProperties.GetItemStatus(Button("查看方案 线稿"))=="已匹配","matching scheme is separate from preview selection");
+        Capture("plans-dark");
+        Arrange(760,520);
+        Visible(Button("保存方案"));Visible(Button("应用方案"));Visible(Button("返回键位"));
+        Visible(Button("切换到 插画"));
+        Capture("plans-small");
+        Click("应用方案");
+        Wait(()=>!Read<bool>(keys,"Writing"),"restore native scheme");
+        Arrange();
+        Check(native('Q','D'),"restored saved layout");
+        Visible(Button("恢复整组"));Click("恢复整组");
+        Wait(()=>!Read<bool>(keys,"Writing"),"revert scheme");
+        Check(native('D','Q'),"undo restores both assignments");
+        Click("键位方案");
+        Click("查看方案 插画");
+        Call(studio,"ChooseTheme","light");Arrange();
+        Capture("plans-light");
+        host=true;
+        Click("切换到 插画");
+        Check(Read<int>(keys,"PendingCount")==2 && native('D','Q'),"one-click queued switch");
+        Click("键位方案");
+        Click("查看方案 插画");
+        Check(!Button("待同步").IsEnabled&&AutomationProperties.GetItemStatus(Button("查看方案 插画"))=="待同步",
+            "pending changes are distinguished from confirmed native values");
+        Click("切换到 线稿");
+        Check(Read<int>(keys,"PendingCount")==2&&native('D','Q'),"quick switching over a queue requests review first");
+        Capture("plans-return");
+        Click("应用方案");
+        Check(Read<int>(keys,"PendingCount")==0 && native('D','Q'),"switch back without native write");
+        host=false;
+        Click("键位方案");Click("查看方案 插画");Click("应用方案");
+        Wait(()=>!Read<bool>(keys,"Writing"),"apply original");
+        Check(native('Q','D'),"original layout after repeated switching");
+        Click("返回键位");Choose(4);Record(Key.R,ModifierKeys.Control|ModifierKeys.Shift);Click("保存映射");
+        Click("键位方案");Click("填入上色");Click("保存方案");
+        Capture("plans-palette");
+        Click("查看方案 线稿");
+        Check(AutomationProperties.GetItemStatus(Button("查看方案 上色"))=="已匹配","runtime mapping included in active scheme");
+        Click("切换到 插画");
+        Check(!alias(4,0x50052) && native('Q','D'),"scheme deactivates a runtime-only alias");
+        Click("恢复整组");
+        Check(alias(4,0x50052) && Read<int>(keys,"PendingCount")==0,"undo restores runtime-only alias");
+        Click("键位方案");Click("查看方案 插画");Click("应用方案");
+        Click("键位方案");Click("查看方案 线稿");Click("更新方案");Click("确认更新");
+        Check(!Button("当前方案").IsEnabled,"explicit scheme overwrite");
+        Click("删除方案");Click("确认删除");
+        Check(((IList)Call(keys,"LoadSchemes")).Count==2 && native('Q','D'),"deleting a scheme never edits the host");
+        Click("返回键位");
+        Call(studio,"ChooseTheme","dark");
+        host=true;
+        Choose(1);
+    }
+
     static void Run()
     {
         Directory.SetCurrentDirectory(AppDomain.CurrentDomain.BaseDirectory);
@@ -233,6 +357,7 @@ internal static class SaiKeyEditor
             "3.0 sample does not mask actual Q assignment or require rewriting the manual");
         Check(Field<ListBox>(sheet,"list").ItemContainerGenerator.ContainerFromIndex(140)==null,"list not virtualized");
         Capture("keys-dark");
+        Schemes();
         Click("选键 Ctrl");
         Click("选键 Shift");
         Click("选键 R");

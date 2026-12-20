@@ -612,6 +612,61 @@ internal static class SaiProfileTests
         Check(File.ReadAllText(catalog) == manual && !File.Exists(Path.Combine(Root, "快捷键统计.tsv")), "no catalog or usage writes");
     }
 
+    static void KeyPlans(Assembly product)
+    {
+        string settings = Fixture(Path.Combine(Root, "成组键位")),dir = Tools(settings),backup = Path.Combine(Root,"交换备份");
+        var target=product.GetType("AtriKeys.SaiKeyTarget",true);
+        var binding=product.GetType("AtriKeys.SaiKeyBinding",true);
+        var plan=product.GetType("AtriKeys.SaiKeyPlan",true);
+        var writer=product.GetType("AtriKeys.SaiKeyBatchWriter",true);
+        var schemes=product.GetType("AtriKeys.SaiKeyScheme",true);
+        var empty=Array.CreateInstance(binding,0);
+        Func<int,object> find=id=>((IEnumerable)Call(target,"List",Load(settings))).Cast<object>().Single(t=>Get<int>(t,"Id")==id);
+        Func<int,int,object> swap=(first,second)=>Call(plan,"Swap",Load(settings),find(first),find(second),empty);
+        Func<object,Func<bool>,object> apply=(p,test)=>Call(writer,"Apply",p,settings,backup,test);
+        Func<bool> closed=()=>false;
+        string aFile=Path.Combine(dir,"2.saitdat"), bFile=Path.Combine(dir,"1.saitdat");
+        byte[] a=File.ReadAllBytes(aFile), b=File.ReadAllBytes(bFile);
+        var before=Call(schemes,"Capture","线稿",Load(settings),empty);
+        var change=swap(2,1);
+        Check(change!=null && swap(2,4)==null && swap(2,5)==null,"swaps require two supported native keys");
+        Check(Call(change,"Problem",Load(settings),false)==null,"paired final state accepts an occupied key");
+        Reject<IOException>(()=>apply(change,()=>true),"active host keeps both keys");
+        using(File.Open(bFile,FileMode.Open,FileAccess.Read,FileShare.None))
+            Reject<IOException>(()=>apply(change,closed),"locked second tool prevents partial swap");
+        Check(File.ReadAllBytes(aFile).SequenceEqual(a) && File.ReadAllBytes(bFile).SequenceEqual(b),"preflight preserved both originals");
+        int calls=0;
+        Reject<IOException>(()=>apply(change,()=>++calls==3),"host opens between writes");
+        Check(calls==3 && File.ReadAllBytes(aFile).SequenceEqual(a) && File.ReadAllBytes(bFile).SequenceEqual(b),
+            "failure midway rolls back both files");
+        File.WriteAllText(aFile,File.ReadAllText(aFile).Replace("cursize=I:185","cursize=I:292"),new UTF8Encoding(true));
+        a=File.ReadAllBytes(aFile);
+        apply(change,closed);
+        Check(Get<int>(find(2),"Key")=='A' && Get<int>(find(1),"Key")=='Q' && File.ReadAllText(aFile).Contains("cursize=I:292"),
+            "linked tool and pencil exchanged, latest unrelated settings retained");
+        int backups=Directory.GetDirectories(backup).Length;
+        apply(change,closed);
+        Check(Directory.GetDirectories(backup).Length==backups,"completed queue recovery does not duplicate backups");
+        var reverse=Call(change,"Reverse",empty);
+        apply(reverse,closed);
+        Check(File.ReadAllBytes(aFile).SequenceEqual(a) && File.ReadAllBytes(bFile).SequenceEqual(b),"reverse swap exact bytes");
+        apply(swap(-6,2),closed);
+        Check(Get<int>(find(-6),"Key")=='Q' && Get<int>(find(2),"Key")=='M',"swap group and tool");
+        apply(Call(before,"Prepare",Load(settings)),closed);
+        Check(Get<int>(find(-6),"Key")=='M' && Get<int>(find(2),"Key")=='Q',"scheme restores both native files");
+        File.WriteAllText(bFile,File.ReadAllText(bFile).Replace("选区笔","新工具"),Utf8);
+        Reject<InvalidOperationException>(()=>apply(change,closed),"renamed target rejected");
+        Reject<InvalidOperationException>(()=>Call(before,"Prepare",Load(settings)),"scheme cannot overwrite a reused ID");
+        Check(File.ReadAllBytes(aFile).SequenceEqual(a),"failed validation leaves other side untouched");
+        File.WriteAllBytes(bFile,b);
+        var other=Path.Combine(dir,"4.saitdat");
+        File.WriteAllText(other,File.ReadAllText(other).Replace("vkc=I:0","vkc=I:65"),Utf8);
+        Check(swap(2,1)==null && Call(change,"Problem",Load(settings),false)!=null,"existing or newly shared keys rejected");
+        Reject<InvalidOperationException>(()=>apply(change,closed),"third owner changed during wait");
+        Check(Directory.GetFiles(dir,"*.tmp").Length==1 && File.ReadAllText(aFile+".tmp")=="partial",
+            "transaction temporaries cleaned and independent sidecars preserved");
+    }
+
     static void KeyBindings(Assembly product)
     {
         string settings = Fixture(Path.Combine(Root, "键位 测试"));
@@ -721,6 +776,7 @@ internal static class SaiProfileTests
             BrokenFiles(docs, settings, second);
             ShortcutProjection(product, other);
             KeyBindings(product);
+            KeyPlans(product);
             Console.WriteLine("PASS SAI2 {0} offline checks", checks);
             return 0;
         }

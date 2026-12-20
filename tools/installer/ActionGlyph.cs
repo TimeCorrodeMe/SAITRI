@@ -10,7 +10,7 @@ using ShapePath=System.Windows.Shapes.Path;
 namespace SaitriSetup
 {
     // The gesture is carried by one part of the original Illustrator drawing.
-    // The tray / bin, label and button always keep their measured positions.
+    // The box / bin, label and button always keep their measured positions.
     sealed class ActionGlyph
     {
         readonly string kind;
@@ -32,7 +32,7 @@ namespace SaitriSetup
                     string name=source.GetAttribute("data-part");
                     var path=new ShapePath{Data=Geometry.Parse(source.GetAttribute("d")),Tag=name};
                     path.SetBinding(ShapePath.FillProperty,new Binding("Foreground"){Source=host});
-                    if(name=="arrow")path.RenderTransform=slide;
+                    if(name=="bloom")path.RenderTransform=slide;
                     if(name=="lid")path.RenderTransform=pivot;
                     canvas.Children.Add(path);
                 }
@@ -60,14 +60,14 @@ namespace SaitriSetup
             if(!motion)return;
             if(kind=="setup"&&active)
             {
-                var fall=new DoubleAnimationUsingKeyFrames();
-                fall.KeyFrames.Add(new SplineDoubleKeyFrame(-5,KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(95)),
+                var lift=new DoubleAnimationUsingKeyFrames();
+                lift.KeyFrames.Add(new SplineDoubleKeyFrame(2.5,KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(95)),
                     new KeySpline(.26,0,.38,1)));
-                fall.KeyFrames.Add(new SplineDoubleKeyFrame(3.4,KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(245)),
+                lift.KeyFrames.Add(new SplineDoubleKeyFrame(-5,KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(245)),
                     new KeySpline(.38,.02,.24,1)));
-                fall.KeyFrames.Add(new SplineDoubleKeyFrame(1,KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(350)),
+                lift.KeyFrames.Add(new SplineDoubleKeyFrame(-2,KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(350)),
                     new KeySpline(.19,.56,.25,1)));
-                slide.BeginAnimation(TranslateTransform.YProperty,fall);
+                slide.BeginAnimation(TranslateTransform.YProperty,lift);
             }
             else if(kind=="setup")
                 slide.BeginAnimation(TranslateTransform.YProperty,Artwork.Ease(slide.Y,0,165));
@@ -84,7 +84,7 @@ namespace SaitriSetup
         // never creates a free-running timer or delays completion.
         internal void AtProgress(double value)
         {
-            if(kind=="setup")slide.Y=-5+8*value;
+            if(kind=="setup")slide.Y=3-8*value;
             else if(kind=="remove")pivot.Angle=-14*Math.Sin(value*Math.PI);
             else pivot.Angle=180*value;
         }

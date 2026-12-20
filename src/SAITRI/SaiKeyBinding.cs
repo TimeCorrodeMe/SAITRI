@@ -132,11 +132,16 @@ namespace AtriKeys
 
         internal static List<SaiKeyBinding> Read(string file)
         {
-            var entries = new List<SaiKeyBinding>();
-            if (!File.Exists(file)) return entries;
+            if (!File.Exists(file)) return new List<SaiKeyBinding>();
             string[] lines = File.ReadAllLines(file, new UTF8Encoding(false,true));
             if (lines.Length == 0 || lines[0] != Header) throw new InvalidDataException("键位记录格式无法识别。");
-            foreach (string line in lines.Skip(1))
+            return ReadRows(lines.Skip(1));
+        }
+
+        internal static List<SaiKeyBinding> ReadRows(IEnumerable<string> rows)
+        {
+            var entries = new List<SaiKeyBinding>();
+            foreach (string line in rows)
             {
                 if (line.Length == 0) continue;
                 string[] parts = line.Split('\t');
@@ -163,6 +168,12 @@ namespace AtriKeys
         internal static void Save(string file, IEnumerable<SaiKeyBinding> items)
         {
             var text = new StringBuilder().AppendLine(Header);
+            AppendRows(text,items);
+            GuideData.WriteTextAtomically(file,text.ToString());
+        }
+
+        internal static void AppendRows(StringBuilder text,IEnumerable<SaiKeyBinding> items)
+        {
             foreach (var item in items)
             {
                 if ((item.Kind + item.Name).IndexOfAny(new[]{'\r','\n','\t'}) >= 0)
@@ -171,13 +182,12 @@ namespace AtriKeys
                     .Append((int)item.Mode).Append('\t').Append(item.Kind).Append('\t').Append(item.Name).Append('\t')
                     .Append(item.OriginalPeers).Append('\t').AppendLine(item.RestorePeers);
             }
-            GuideData.WriteTextAtomically(file,text.ToString());
         }
 
         private static readonly UTF8Encoding Utf8 = new UTF8Encoding(false,true);
         // Work on the numeric field alone. Preserve the original BOM, newlines,
         // all unrelated fields and everything after the SAI end marker.
-        private byte[] WithKey(byte[] bytes)
+        internal byte[] WithKey(byte[] bytes)
         {
             string raw = Utf8.GetString(bytes);
             int eof = Regex.Match(raw,@"(?m)^--EOF--\r?$").Index;

@@ -46,13 +46,12 @@ namespace SaitriSetup
         }
     }
 
-    // The sky, ink leaves and orbital engraving are static. Only the six nibs, stars and wordmark move.
+    // The sky, ink leaves and orbital engraving are static. Motion stays on the foreground layers.
     sealed class Nocturne
     {
         const double X=146,Y=177;
         readonly Canvas stage=new Canvas{Width=292,Height=480,IsHitTestVisible=false};
         readonly Image sky=new Image{Width=292,Height=480};
-        readonly Image afterglow=new Image{Width=292,Height=480};
         readonly Canvas flower=new Canvas(), nameplate=new Canvas();
         readonly List<ShapePath> petals=new List<ShapePath>();
         readonly List<FrameworkElement> sparks=new List<FrameworkElement>();
@@ -63,11 +62,14 @@ namespace SaitriSetup
         static readonly double[] angles={0,38,-38,58,-58,0};
         static readonly double[] delays={0,65,100,124,156,35};
 
-        internal Nocturne(Grid panel)
+        readonly ActionEmblem emblem;
+        readonly bool remove;
+
+        internal Nocturne(Grid panel,bool remove)
         {
+            this.remove=remove;
             panel.Children.Add(stage);
             stage.Children.Add(sky);
-            stage.Children.Add(afterglow);
             stage.Children.Add(wheel);
             Canvas.SetLeft(starlight,X);Canvas.SetTop(starlight,Y);
             stage.Children.Add(starlight);
@@ -84,7 +86,13 @@ namespace SaitriSetup
                 petals.Add(path);flower.Children.Add(path);
             }
             Canvas.SetLeft(flower,X-50);Canvas.SetTop(flower,Y-51);
+            flower.Opacity=0;
             stage.Children.Add(flower);
+            emblem=new ActionEmblem(remove);
+            const double side=126;
+            var focus=new Viewbox{Width=side,Height=side,Child=emblem};
+            Canvas.SetLeft(focus,X-side/2);Canvas.SetTop(focus,Y-side/2);
+            stage.Children.Add(focus);
             foreach(var letter in Artwork.Paths("wordmark"))
                 nameplate.Children.Add(new ShapePath{Data=Geometry.Parse(letter.GetAttribute("d"))});
             stage.Children.Add(nameplate);
@@ -123,7 +131,7 @@ namespace SaitriSetup
             dc.PushTransform(new MatrixTransform(h,0,0,h,x,y));
             dc.DrawGeometry(ink,null,diamond);dc.Pop();
         }
-        static void Leaves(DrawingContext dc,bool day,bool mirror)
+        void Leaves(DrawingContext dc,bool day,bool mirror)
         {
             // Layered brush-shaped blades curl towards the moon. Separate cut lines catch its light.
             dc.PushTransform(mirror?new MatrixTransform(-.88,0,0,.79,292,101):Transform.Identity);
@@ -141,13 +149,17 @@ namespace SaitriSetup
             };
             string[] light={"7ACCBF","458C92","2A767A","519687","76B49B","33888C","69BBB8","329290","589A8C","39877E"};
             string[] dark={"355570","3C727D","619FA8","568896","487084","549291","91BFB4","487B87","AECBC1","396375"};
+            if(remove){
+                light=new[]{"D98885","B27880","AF586B","9C6471","D49275","BF7B65","F5988D","C6727E","BC7E87","B76E6E"};
+                dark=new[]{"643D5B","925C69","C27979","A36571","896384","AA6569","D28F84","954F68","E6BEA1","894E6A"};
+            }
             for(int i=0;i<silhouettes.Length;i++)
             {
                 var ink=Artwork.Color((day?light:dark)[i]);
                 var gradient=new LinearGradientBrush(Color.FromArgb(175,ink.R,ink.G,ink.B),Color.FromArgb(20,ink.R,ink.G,ink.B),79);
                 dc.DrawGeometry(gradient,null,Geometry.Parse(silhouettes[i]));
             }
-            var line=new Pen(Artwork.Brush(day?"7844877D":"729ACDBF"),.7);
+            var line=new Pen(Artwork.Brush(remove?(day?"78AA6368":"72EFBAA4"):(day?"7844877D":"729ACDBF")),.7);
             for(int k=0;k<6;k++)
             {
                 var g=new StreamGeometry();
@@ -159,24 +171,24 @@ namespace SaitriSetup
             }
             dc.Pop();
         }
-        static DrawingImage Sky(bool day)
+        DrawingImage Sky(bool day)
         {
             var scene=new DrawingGroup{ClipGeometry=new RectangleGeometry(new Rect(0,0,292,480))};
             var center=new Point(X,Y);
-            var ink=Artwork.Brush(day?"337374":"BDEAE6");
+            var ink=Artwork.Brush(remove?(day?"92405B":"FFD1BD"):(day?"337374":"BDEAE6"));
             var gold=Artwork.Brush(day?"A27445":"FADBA4");
-            var line=new Pen(Artwork.Brush(day?"5A2D7979":"60BDEBE6"),.78);
-            var hair=new Pen(Artwork.Brush(day?"37206468":"36A3DDE0"),.65);
+            var line=new Pen(Artwork.Brush(remove?(day?"5A874056":"60FFD3BC"):(day?"5A2D7979":"60BDEBE6")),.78);
+            var hair=new Pen(Artwork.Brush(remove?(day?"37763752":"36F9C5BB"):(day?"37206468":"36A3DDE0")),.65);
             var goldLine=new Pen(Artwork.Brush(day?"7DA27841":"8FE7CDA0"),.9);
             var grain=new Random(19);
             using(var dc=scene.Open())
             {
-                var skyColor=new LinearGradientBrush(Artwork.Color(day?"D3ECE8":"141E35"),Artwork.Color(day?"B3D7D7":"0F1A2E"),90);
-                skyColor.GradientStops.Add(new GradientStop(Artwork.Color(day?"F5F8F1":"213C52"),.45));
+                var skyColor=new LinearGradientBrush(Artwork.Color(remove?(day?"F9DBD7":"301E36"):(day?"D3ECE8":"141E35")),Artwork.Color(remove?(day?"E8BEC2":"241A32"):(day?"B3D7D7":"0F1A2E")),90);
+                skyColor.GradientStops.Add(new GradientStop(Artwork.Color(remove?(day?"FFFAEC":"643A51"):(day?"F5F8F1":"213C52")),.45));
                 dc.DrawRectangle(skyColor,null,new Rect(0,0,292,480));
-                dc.DrawEllipse(Glow(day?"DBFFFFFF":"90226674"),null,center,181,204);
-                dc.DrawEllipse(Glow(day?"99FFEDCD":"573C907F"),null,new Point(220,40),148,152);
-                dc.DrawEllipse(Glow(day?"84FFFFFF":"7182CACA"),null,center,94,94);
+                dc.DrawEllipse(Glow(remove?(day?"DBFFFFFF":"928E4758"):(day?"DBFFFFFF":"90226674")),null,center,181,204);
+                dc.DrawEllipse(Glow(remove?(day?"99FFE8BB":"58BD646A"):(day?"99FFEDCD":"573C907F")),null,new Point(220,40),148,152);
+                dc.DrawEllipse(Glow(remove?(day?"84FFF7F0":"71D28C7F"):(day?"84FFFFFF":"7182CACA")),null,center,94,94);
                 for(int i=0;i<160;i++)
                 {
                     double x=grain.Next(2,291),y=grain.Next(2,480),s=.28+grain.NextDouble()*.65;
@@ -215,13 +227,10 @@ namespace SaitriSetup
             }
             var image=new DrawingImage(scene);image.Freeze();return image;
         }
-        internal void Theme(bool day,bool animate)
+        internal void Theme(bool day)
         {
-            afterglow.Source=sky.Source;
             sky.Source=Sky(day);
-            afterglow.Opacity=0;
-            if(animate)afterglow.BeginAnimation(UIElement.OpacityProperty,Artwork.Ease(1,0,240));
-            var tint=new LinearGradientBrush(Artwork.Color(day?"174C58":"F3FFF4"),Artwork.Color(day?"32867F":"85D9D7"),90);
+            var tint=new LinearGradientBrush(Artwork.Color(remove?(day?"752D45":"FFF0D9"):(day?"174C58":"F3FFF4")),Artwork.Color(remove?(day?"C86365":"FFAFA3"):(day?"32867F":"85D9D7")),90);
             foreach(var petal in petals)petal.Fill=tint;
             foreach(ShapePath letter in nameplate.Children)letter.SetResourceReference(ShapePath.FillProperty,"Letter");
         }
@@ -239,80 +248,58 @@ namespace SaitriSetup
             wheel.RenderTransform=new TransformGroup{Children={turn,sweep}};
             turn.BeginAnimation(RotateTransform.AngleProperty,new DoubleAnimation(0,360,TimeSpan.FromSeconds(64)){
                 RepeatBehavior=RepeatBehavior.Forever});
-            Bloom(false,true);
+            emblem.Enter();
             nameplate.Opacity=0;
             nameplate.BeginAnimation(UIElement.OpacityProperty,Artwork.Ease(0,1,430,190));
             var drift=new TranslateTransform(0,12);nameplate.RenderTransform=drift;
             drift.BeginAnimation(TranslateTransform.YProperty,Artwork.Ease(12,0,510,170));
         }
 
-        static DoubleAnimationUsingKeyFrames Release(double from,double bud,double full,double delay)
+        internal void Restore()
         {
-            var motion=new DoubleAnimationUsingKeyFrames();
-            motion.KeyFrames.Add(new LinearDoubleKeyFrame(from,TimeSpan.Zero));
-            motion.KeyFrames.Add(new EasingDoubleKeyFrame(bud,TimeSpan.FromMilliseconds(170+delay*.65),
-                new QuadraticEase{EasingMode=EasingMode.EaseInOut}));
-            motion.KeyFrames.Add(new EasingDoubleKeyFrame(full,TimeSpan.FromMilliseconds(590+delay),
-                new CubicEase{EasingMode=EasingMode.EaseOut}));
-            return motion;
+            flower.BeginAnimation(UIElement.OpacityProperty,Artwork.Ease(flower.Opacity,0,135));
+            starlight.BeginAnimation(UIElement.OpacityProperty,Artwork.Ease(starlight.Opacity,0,135));
+            emblem.Enter();
         }
 
-        internal void Bloom(bool folding,bool opening=false)
+        internal void Deploy()
         {
-            bool breathe=!opening&&!folding;
-            double ms=opening?570:breathe?295:530;
-            starlight.BeginAnimation(UIElement.OpacityProperty,Artwork.Ease(starlight.Opacity,folding?1:0,250,folding?470:0));
-            if(folding){
+            emblem.Leave();
+            flower.Opacity=0;
+            flower.BeginAnimation(UIElement.OpacityProperty,Artwork.Ease(0,1,175,105));
+            if(remove){
+                starlight.BeginAnimation(UIElement.OpacityProperty,Artwork.Ease(0,1,255,540));
                 var expand=new ScaleTransform(.12,.12);
                 starlight.RenderTransform=expand;
-                var emerge=Artwork.Ease(.12,1,405,458);
+                var emerge=Artwork.Ease(.12,1,405,525);
                 expand.BeginAnimation(ScaleTransform.ScaleXProperty,emerge);
                 expand.BeginAnimation(ScaleTransform.ScaleYProperty,emerge);
             }
-            for(int i=0;i<petals.Count;i++)
-            {
+            for(int i=0;i<petals.Count;i++){
                 var petal=petals[i];
-                var previous=petal.RenderTransform as TransformGroup;
-                var group=new TransformGroup();
-                var turn=new RotateTransform(0,50,64);
-                var scale=new ScaleTransform(1,1,50,64);
-                group.Children.Add(turn);group.Children.Add(scale);petal.RenderTransform=group;
-                double delay=folding?156-delays[i]:delays[i];
-                double start=opening?.13:previous==null?1:((ScaleTransform)previous.Children[1]).ScaleX;
-                double end=folding?.16:breathe?.68:1;
-                var ease=opening?EasingMode.EaseOut:EasingMode.EaseInOut;
-                var zoom=Artwork.Ease(start,end,ms,delay);
-                zoom.EasingFunction=new CubicEase{EasingMode=ease};
-                var rotate=Artwork.Ease(opening?angles[i]:previous==null?0:((RotateTransform)previous.Children[0]).Angle,
-                    folding?angles[i]:breathe?angles[i]*.65:0,ms,delay);
-                rotate.EasingFunction=zoom.EasingFunction;
-                turn.Angle=breathe?0:rotate.From.Value;
-                scale.ScaleX=scale.ScaleY=breathe?1:start;
-                if(breathe){
-                    // Contract from the current pose, then return to the master silhouette.
-                    var pulse=Release(start,end,1,delay);
-                    turn.BeginAnimation(RotateTransform.AngleProperty,Release(rotate.From.Value,rotate.To.Value,0,delay));
-                    scale.BeginAnimation(ScaleTransform.ScaleXProperty,pulse);
-                    scale.BeginAnimation(ScaleTransform.ScaleYProperty,pulse);
-                }else{
-                    turn.BeginAnimation(RotateTransform.AngleProperty,rotate);
-                    scale.BeginAnimation(ScaleTransform.ScaleXProperty,zoom);
-                    scale.BeginAnimation(ScaleTransform.ScaleYProperty,zoom);
-                }
-                petal.Opacity=opening?0:1;
-                petal.BeginAnimation(UIElement.OpacityProperty,Artwork.Ease(opening?0:1,folding?0:1,opening?260:220,delay+(folding?310:0)));
+                var turn=new RotateTransform(remove?0:angles[i],50,64);
+                double size=remove?1:.13;
+                var scale=new ScaleTransform(size,size,50,64);
+                petal.RenderTransform=new TransformGroup{Children={turn,scale}};
+                double delay=remove?305-delays[i]:100+delays[i];
+                var zoom=Artwork.Ease(size,remove?.16:1,525,delay);
+                var rotate=Artwork.Ease(turn.Angle,remove?angles[i]:0,525,delay);
+                if(remove)rotate.EasingFunction=zoom.EasingFunction=new CubicEase{EasingMode=EasingMode.EaseInOut};
+                turn.BeginAnimation(RotateTransform.AngleProperty,rotate);
+                scale.BeginAnimation(ScaleTransform.ScaleXProperty,zoom);
+                scale.BeginAnimation(ScaleTransform.ScaleYProperty,zoom);
+                petal.Opacity=remove?1:0;
+                petal.BeginAnimation(UIElement.OpacityProperty,Artwork.Ease(petal.Opacity,remove?0:1,220,delay+(remove?310:0)));
             }
-            if(!opening){
-                sweep.BeginAnimation(RotateTransform.AngleProperty,Artwork.Ease(sweep.Angle,sweep.Angle+(folding?-124:124),920));
-                for(int i=0;i<sparks.Count;i++){
-                    var zoom=new ScaleTransform(1,1);
-                    var spark=sparks[i];
-                    var original=spark.RenderTransform as TransformGroup;
-                    spark.RenderTransform=new TransformGroup{Children={original==null?spark.RenderTransform:original.Children[0],zoom}};
-                    var pulse=Artwork.Ease(1,2,230,43*i);
-                    pulse.AutoReverse=true;
-                    zoom.BeginAnimation(ScaleTransform.ScaleXProperty,pulse);zoom.BeginAnimation(ScaleTransform.ScaleYProperty,pulse);
-                }
+            sweep.BeginAnimation(RotateTransform.AngleProperty,Artwork.Ease(sweep.Angle,sweep.Angle+(remove?-124:124),920));
+            for(int i=0;i<sparks.Count;i++){
+                var zoom=new ScaleTransform(1,1);
+                var spark=sparks[i];
+                var original=spark.RenderTransform as TransformGroup;
+                spark.RenderTransform=new TransformGroup{Children={original==null?spark.RenderTransform:original.Children[0],zoom}};
+                var pulse=Artwork.Ease(1,2,230,43*i);
+                pulse.AutoReverse=true;
+                zoom.BeginAnimation(ScaleTransform.ScaleXProperty,pulse);zoom.BeginAnimation(ScaleTransform.ScaleYProperty,pulse);
             }
         }
     }

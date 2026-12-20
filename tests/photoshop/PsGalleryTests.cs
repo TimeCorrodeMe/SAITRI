@@ -92,6 +92,138 @@ static partial class PsGalleryTests
         Dispatcher.CurrentDispatcher.Invoke(DispatcherPriority.Background,new Action(delegate{}));
     }
 
+    static void Click(Button button)
+    {
+        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent,button));
+        Layout();
+    }
+
+    static void Capture(string name,int width,int height)
+    {
+        var root=(FrameworkElement)studio.Content;
+        root.Measure(new Size(width,height));
+        root.Arrange(new Rect(0,0,width,height));
+        root.UpdateLayout();
+        Dispatcher.CurrentDispatcher.Invoke(DispatcherPriority.Background,new Action(delegate{}));
+        root.UpdateLayout();
+        var image=new RenderTargetBitmap(width,height,96,96,PixelFormats.Pbgra32);
+        image.Render(root);
+        var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(image));
+        using(var stream=File.Create(name+".png"))png.Save(stream);
+        var panel=(Grid)Field(studio,"psPage");
+        foreach(string id in new[]{"psFavorites","psRecent","psReturn","psBatch","psAuto","psGroupButton"})
+        {
+            var button=(Button)Field(studio,id);
+            var pos=button.TranslatePoint(new Point(),panel);
+            Check(pos.X>=-1&&pos.X+button.ActualWidth<=panel.ActualWidth+1&&button.ActualHeight>15&&
+                pos.Y+button.ActualHeight<=((ScrollViewer)Field(studio,"psScroll")).TranslatePoint(new Point(),panel).Y,
+                "visible Photoshop control "+id+" at "+width);
+        }
+    }
+
+    static void ShelfIdentity(string path,IList all)
+    {
+        Func<IList> empty=()=>(IList)Activator.CreateInstance(all.GetType());
+        Func<string,string,bool,object> preset=(uid,key,temporary)=>{
+            var p=New("PsPreset");
+            Set(p,"Uid",uid);Set(p,"Key",key);Set(p,"Name","圆笔");Set(p,"Group","常用");Set(p,"LiveOnly",temporary);
+            return p;
+        };
+        File.WriteAllText(path,"favorites\nrecent\n");
+        var shelf=New("PsShelf");var first=empty();
+        var a=preset("stable","0",false);
+        var b=preset("repeat","b",false);
+        var c=preset("repeat","c",false);
+        first.Add(a);first.Add(b);first.Add(c);Call(shelf,"Bind",first);
+        Check((bool)Call(shelf,"ToggleFavorite",a)&&(bool)Call(shelf,"ToggleFavorite",b)&&(bool)Call(shelf,"Record",c),
+            "presets with duplicate names and duplicate UIDs keep distinct identities");
+        var second=empty();
+        var renamed=preset("stable","changed",false);Set(renamed,"Name","重命名");Set(renamed,"Group","别组");
+        var newB=preset("repeat","b",false);var newC=preset("repeat","c",false);
+        second.Add(newC);second.Add(newB);second.Add(renamed);
+        var next=New("PsShelf");Call(next,"Bind",second);
+        Check(((IList)Field(next,"Favorites")).Cast<object>().SequenceEqual(new[]{newB,renamed})&&
+            ((IList)Field(next,"Recent"))[0]==newC,"identity survives reorder, group moves, renaming and descriptor edits");
+        var unclear=empty();
+        unclear.Add(preset("repeat","c",false));unclear.Add(preset("repeat","c",false));
+        Call(next,"Bind",unclear);
+        Check(((IList)Field(next,"Recent")).Count==0&&!(bool)Call(next,"Record",unclear[0]),
+            "unresolvable duplicate is never assigned to a random position");
+        Call(next,"Bind",second);
+        Check(((IList)Field(next,"Recent"))[0]==newC,"an absent preset is retained for future reads");
+        File.WriteAllText(path,"favorites\nrecent\n");
+        var liveShelf=New("PsShelf");var live=empty();live.Add(preset("","temporary",true));Call(liveShelf,"Bind",live);
+        Check((bool)Call(liveShelf,"ToggleFavorite",live[0]),"favorite live-only brush");
+        var saved=empty();saved.Add(preset("saved","disk",false));Call(liveShelf,"Bind",saved);
+        Check((bool)Call(liveShelf,"IsFavorite",saved[0]),"unique live name and group transfer to a saved preset");
+        var other=preset("other","extra",false);
+        var duplicate=empty();duplicate.Add(other);duplicate.Add(saved[0]);
+        Call(liveShelf,"Bind",duplicate);
+        Check((bool)Call(liveShelf,"IsFavorite",saved[0])&&!(bool)Call(liveShelf,"IsFavorite",other),
+            "a saved UID takes precedence after the live brush gains a namesake");
+    }
+
+    static void Shelf(IList all)
+    {
+        var shelf=Field(studio,"psShelf");
+        var pins=(IList)Field(shelf,"Favorites");
+        var recent=(IList)Field(shelf,"Recent");
+        var fav=(Button)Field(studio,"psFavorites");
+        var history=(Button)Field(studio,"psRecent");
+        var previous=(Button)Field(studio,"psReturn");
+        var cards=(WrapPanel)Field(studio,"psCards");
+        var query=(TextBox)Field(studio,"psQuery");
+        var pen=all[36];var other=all[0];
+        Check(recent.Count==0&&previous.Visibility==Visibility.Collapsed,"trials and previews never count as actual selections");
+        var tile=((IDictionary)Field(studio,"psVisible"))[pen];
+        Set(studio,"psConnected",false);
+        Call(studio,"SelectPs",pen);
+        Check(recent.Count==0,"offline selection does not enter recent history");
+        Click((Button)Field(tile,"Favorite"));
+        Check(pins.Count==1&&pins[0]==pen&&(bool)Field(Field(tile,"Layout"),"pinned"),
+            "an offline favorite is pinned on the original card");
+        Call(studio,"PsTurn",-1);Layout();
+        var otherTile=((IDictionary)Field(studio,"psVisible"))[other];
+        Click((Button)Field(otherTile,"Favorite"));
+        Click(fav);
+        Check(((IList)Field(studio,"psResults")).Cast<object>().SequenceEqual(new[]{other,pen}),
+            "favorites preserve order for same names on separate pages");
+        query.Text="组 37";Call(studio,"PsPopulate",0);
+        Check(((IList)Field(studio,"psResults")).Count==1&&((IList)Field(studio,"psResults"))[0]==pen,
+            "search and measured filters compose with favorites");
+        query.Clear();
+        Set(studio,"psConnected",true);
+        Call(studio,"PsSelected",pen);Call(studio,"PsSelected",other);Call(studio,"PsSelected",other);
+        Click(history);
+        Check(recent.Count==2&&recent[0]==other&&previous.IsEnabled&&previous.Visibility==Visibility.Visible&&
+            ((string)previous.ToolTip).Contains("组 37"),"confirmed selections deduplicate and reveal the previous brush");
+        Call(studio,"PsSelected",pen);Layout();
+        var visible=(IDictionary)Field(studio,"psVisible");
+        Check(recent[0]==pen&&recent[1]==other&&cards.Children[0]==Field(visible[pen],"Root")&&
+            (bool)Field(Field(visible[pen],"Layout"),"selected"),"picking from the same two cards reorders the actual controls");
+        Capture("ps-recent",1180,800);
+        Capture("ps-small",760,520);
+        Layout();
+        var reloaded=New("PsShelf");Call(reloaded,"Bind",all);
+        Check(((IList)Field(reloaded,"Favorites")).Count==2&&((IList)Field(reloaded,"Recent"))[0]==pen,
+            "Photoshop shelf reloads offline");
+        Click(fav);
+        var pin=((IDictionary)Field(studio,"psVisible"))[pen];
+        Click((Button)Field(pin,"Favorite"));
+        Check(pins.Count==1&&pins[0]==other&&recent.Count==2,"unpin in favorites preserves recent selections");
+        Call(studio,"ResetPsFilters");
+        for(int i=0;i<30;i++)Call(shelf,"Record",all[i]);
+        Check(recent.Count==24&&recent[0]==all[29]&&recent[23]==all[6],"only the latest 24 unique brushes are retained");
+        string path=(string)App("PsShelf").GetField("FileName",Flags).GetValue(null);
+        Check(File.Exists(path)&&Path.GetDirectoryName(path).EndsWith("photoshop"),"shelf is isolated to the Photoshop workspace");
+        ShelfIdentity(path,all);
+        // A pre-existing file with an unknown format must survive both read and write attempts.
+        File.WriteAllText(path,"corrupt");
+        var invalid=New("PsShelf");Call(invalid,"Bind",all);
+        Check(!(bool)Call(invalid,"ToggleFavorite",pen)&&!(bool)Call(invalid,"Record",pen)&&File.ReadAllText(path)=="corrupt",
+            "unreadable shelf remains intact");
+    }
+
     static void Gallery()
     {
         studio=(Window)New("StudioWindow",New("ShortcutUsage"),(Func<bool>)(()=>false));
@@ -228,6 +360,7 @@ static partial class PsGalleryTests
         Check(picker.IsEnabled,"route picker returns after drawing");
         Call(studio,"ClosePsZoom");
         Check(Field(studio,"psRoute")==null,"close releases the zoom picker");
+        Shelf(all);
         Check(new WindowInteropHelper(studio).Handle==IntPtr.Zero,"no native windows created");
     }
 

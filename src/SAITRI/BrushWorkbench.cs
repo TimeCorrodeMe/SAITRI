@@ -113,6 +113,7 @@ namespace AtriKeys
             BrushChoice(pickOnClick,on);
             pickOnClick.Content=BrushCommandLabel(on?"pick-brush":"brush","点选换笔",on?Accent:Ink);
             pickOnClick.IsEnabled=!choosingPens;
+            if(shelfPrevious!=null)shelfPrevious.IsEnabled=!choosingPens;
             pickOnClick.ToolTip=on?"已开启。点笔名切换 SAI2 画笔，点放大镜看详情。":"开启后，点笔名即可切换 SAI2 画笔并返回画布。";
             AutomationProperties.SetItemStatus(pickOnClick,on?"已开启":"已关闭");
         }

@@ -30,7 +30,9 @@ namespace AtriKeys
                 Legend(legend,Accent,"当前");
                 Legend(legend,CatalogFill,"已知占用");
                 legend.ToolTip = "按工具、分组、手册及已保存映射标记，未收录的 SAI2 命令仍可能占用按键。";
-                caption.Children.Add(Label("点选键位",12.5,Muted,FontWeights.Medium));
+                var captionText = Label("点选键位",12.5,Muted,FontWeights.Medium);
+                captionText.ToolTip = "点击已占用的键可定位工具。先点录入可直接指定新键。";
+                caption.Children.Add(captionText);
                 Children.Add(caption);
                 var pad = new StackPanel { Width = 440 };
                 var box = new Viewbox { Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, Child = pad };

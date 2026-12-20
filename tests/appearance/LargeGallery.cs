@@ -591,6 +591,39 @@ static class LargeGallery
         Call("ToggleDuplicateFilter");FlushLayout();
         Check(Field<object>("shelfFilter").ToString()=="None","duplicate filter did not clear");
     }
+    static void TestHistory(){
+        var profile=Field<object>("galleryProfile");
+        var all=(IList)Get(profile,"Brushes");
+        var first=all[0];var last=all[total-1];
+        Check(Shelf("Previous",profile)==null,"hover and trial should not populate recent history");
+        Shelf("Record",profile,first);Shelf("Record",profile,first);Call("RefreshCollections");
+        var previous=Field<Button>("shelfPrevious");
+        Check(previous.Visibility==Visibility.Collapsed,"same brush twice is not a previous pen");
+        Shelf("Record",profile,last);Call("RefreshCollections");FlushLayout();
+        Check(Shelf("Previous",profile)==first&&previous.Visibility==Visibility.Visible&&
+            ((string)previous.ToolTip).Contains(Label(1)),"previous brush resolves across the catalog");
+        Click(Field<Button>("shelfRecent"));
+        Check(Results.Count==2&&Results[0]==last&&Results[1]==first,"successfully switched brushes are in selection order");
+        Shelf("Record",profile,first);Call("RefreshCollections");Call("UpdateRecentCards");FlushLayout();
+        Check(Shelf("Previous",profile)==last&&Results[0]==first&&Results[1]==last,"returning swaps the recent pair");
+        foreach(int width in new[]{760,1180}){
+            studio.Width=width;studio.Height=width==760?520:800;
+            FlushLayout();WaitImages("recent");
+            foreach(string item in new[]{"shelfPrevious","shelfFavorites","shelfRecent","shelfSets","shelfOrganize"}){
+                var b=Field<Button>(item);var point=b.TranslatePoint(new Point(),Root);
+                Check(Math.Abs(point.Y-previous.TranslatePoint(new Point(),Root).Y)<2,"isolated shelf button "+item);
+                Check(point.X>=0&&point.X+b.ActualWidth<=Root.ActualWidth+1&&b.ActualWidth>24&&
+                    point.Y+b.ActualHeight<=Scroll.TranslatePoint(new Point(),Root).Y+1,
+                    "clipped control "+item+" at "+width);
+            }
+            var img=new RenderTargetBitmap((int)Root.ActualWidth,(int)Root.ActualHeight,96,96,PixelFormats.Pbgra32);
+            img.Render(Root);
+            var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(img));
+            using(var output=File.Create("sai-recent-"+(int)Root.ActualWidth+".png"))png.Save(output);
+        }
+        Click(Field<Button>("shelfRecent"));
+        Check(Results.Count==total,"leaving history restores the library");
+    }
     [STAThread] static int Main(){
         try {
             Directory.SetCurrentDirectory(AppDomain.CurrentDomain.BaseDirectory);
@@ -599,7 +632,7 @@ static class LargeGallery
             lib=Assembly.LoadFrom("SAITRI.exe");
             new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
             SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
-            Fixture();TestViewport();TestOrganization();StudyPlayback();WorkflowArt();
+            Fixture();TestViewport();TestOrganization();TestHistory();StudyPlayback();WorkflowArt();
             Check(!studio.IsActive&&!activated,"test window activated");
             Console.WriteLine("SUMMARY "+checks+" gallery checks");
             return 0;

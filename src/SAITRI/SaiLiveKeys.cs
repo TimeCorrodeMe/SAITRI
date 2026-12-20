@@ -83,6 +83,17 @@ namespace AtriKeys
                 }
                 else issues[binding] = "上次在画布上注册失败，键位可能被其他程序占用。";
             }
+            // Do not activate half a swap if Windows refused the other key.
+            var waiting = SaiKeySync.Waiting;
+            if (waiting != null && requested.Any(m => m.Pending && issues.ContainsKey(m)))
+            {
+                foreach (var pair in registered.Where(p => p.Value.Pending).ToArray())
+                {
+                    unregister(pair.Key);
+                    registered.Remove(pair.Key);
+                    issues[pair.Value] = "同组按键被占用，本组临时切换已暂停。";
+                }
+            }
         }
 
         internal bool Claims(int chord)

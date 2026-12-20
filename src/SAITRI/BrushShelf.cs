@@ -184,6 +184,25 @@ namespace AtriKeys
             }
         }
 
+        internal static SaiTool Previous(SaiProfile profile)
+        {
+            if(profile==null)return null;
+            lock(Gate)
+            {
+                var ids=Get(profile).Recent;
+                if(ids.Count<2)return null;
+                bool first=true;
+                foreach(int id in ids)
+                {
+                    var brush=profile.Brushes.Find(t=>t.Id==id);
+                    if(brush==null)continue;
+                    if(!first)return brush;
+                    first=false;
+                }
+                return null;
+            }
+        }
+
         internal static List<SaiTool> QuickList(SaiProfile profile)
         {
             if (profile == null) return new List<SaiTool>();

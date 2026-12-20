@@ -190,6 +190,7 @@ namespace AtriKeys
                     if(savedGroups[path].Count()==1&&liveGroups[path].Count()==1)match=savedGroups[path].First();
                 }
                 var p=match??new PsPreset{Name=name,Key=Hash("live|"+process+"|"+signature+"|"+i+"|"+name)};
+                p.LiveOnly=match==null;
                 if(mapped)p.Group=group;
                 p.Index=i+1;
                 Bound.Add(p,new Binding{Signature=signature,Process=process,Known=match!=null,

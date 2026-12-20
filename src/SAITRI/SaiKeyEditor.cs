@@ -81,7 +81,7 @@ namespace AtriKeys
             saiKeysButton.Focus();
         }
 
-        private sealed class SaiKeySheet : Grid
+        private sealed partial class SaiKeySheet : Grid
         {
             private readonly StudioWindow owner;
             internal readonly Button CloseButton;
@@ -133,7 +133,7 @@ namespace AtriKeys
                 this.owner = owner;
                 this.hint = hint;
                 requestedKey = proposedKey;
-                keyboard = new SaiKeyPad(ChooseKey);
+                keyboard = new SaiKeyPad(PickKey);
                 Margin = new Thickness(18,14,18,12);
                 RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
                 RowDefinitions.Add(new RowDefinition());
@@ -144,6 +144,7 @@ namespace AtriKeys
                 CloseButton.Click += delegate { owner.CloseSaiKeys(); };
                 DockPanel.SetDock(CloseButton,Dock.Right);
                 header.Children.Add(CloseButton);
+                BuildSections(header);
                 header.Children.Add(new Border { Background = AccentSoft, Child = GuideIcons.Get("keyboard",Accent,21),
                     CornerRadius = new CornerRadius(7), Width = 36, Height = 36, Margin = new Thickness(0,0,10,0) });
                 var label = Label("SAI2 键位",18,Ink,FontWeights.SemiBold);
@@ -151,6 +152,7 @@ namespace AtriKeys
                 header.Children.Add(label);
                 AddAt(this,header,0);
                 AddAt(this,body,1);
+                AddAt(this,manager,1);
                 var bottom = new DockPanel { Margin = new Thickness(0,10,0,0) };
                 refresh = ActionButton("刷新配置","sync",100,false,Refresh);
                 DockPanel.SetDock(refresh,Dock.Right);
@@ -196,6 +198,7 @@ namespace AtriKeys
                 if (ProfileSync.Current == null || !ProfileSync.Linked)
                 {
                     profile = null;
+                    SetSection(0);
                     ShowConnection();
                     return;
                 }
@@ -204,8 +207,10 @@ namespace AtriKeys
                 profile = ProfileSync.Current;
                 if (first) BuildEditor();
                 if (changed) Rebuild();
+                sectionLinks.Visibility = Visibility.Visible;
                 UpdateSummary();
                 Validate();
+                RefreshSection();
             }
 
             private void UpdateSummary()
@@ -228,6 +233,7 @@ namespace AtriKeys
                 if (profile == null) return;
                 Rebuild();
                 UpdateSummary();
+                RefreshSection();
             }
 
             internal void Recheck()
@@ -474,6 +480,8 @@ namespace AtriKeys
             private void Select(SaiKeyTarget target)
             {
                 recording = false;
+                swap = null;
+                conflictBox = null;
                 selected = target;
                 existing = target == null ? null : SaiKeySync.Find(target);
                 commandName = null;
@@ -541,19 +549,25 @@ namespace AtriKeys
                 message = Note("",Muted,12.5);
                 message.Margin = new Thickness(0,10,0,0);
                 details.Children.Add(message);
+                conflictBox = new StackPanel { Visibility = Visibility.Collapsed };
+                details.Children.Add(conflictBox);
                 details.Children.Add(keyboard);
                 alternate = null;
                 if (existing != null)
                 {
                     bool applied = existing.Mode == KeyMode.Applied;
-                    string button = applied ? "恢复原键" : existing.Pending ? "取消待同步" : "移除映射";
+                    bool grouped = IsGrouped(existing);
+                    string button = grouped ? "同步记录" : applied ? "恢复原键" : existing.Pending ? "取消待同步" : "移除映射";
                     alternate = ActionButton(button,null,applied ? 82 : 94,false,Secondary);
-                    alternate.ToolTip = applied ? "恢复为 " + SaiKeyBinding.Label(existing.Before) + "，保留其他参数" : button;
+                    alternate.ToolTip = grouped ? "查看、取消或恢复整组键位" :
+                        applied ? "恢复为 " + SaiKeyBinding.Label(existing.Before) + "，保留其他参数" : button;
                     alternate.Margin = new Thickness(0,0,7,0);
                     actionRow.Children.Add(alternate);
                 }
                 accept = ActionButton("同步到 SAI2",null,112,true,Submit);
                 actionRow.Children.Add(accept);
+                exchange = ActionButton("交换键位","key-exchange",112,true,Exchange);
+                actionRow.Children.Add(exchange);
                 Validate();
                 CatalogEntrance(details,4,125);
             }
@@ -624,6 +638,7 @@ namespace AtriKeys
                     message.Text = "已排队，退出 SAI2 后清除原键。";
                 if (unchanged && existing.Pending && existing.RestorePeers.Length > 0 && block == null)
                     message.Text = "退出 SAI2 后恢复原先共用的键位，其他工具保持不变。";
+                ShowConflict(unchanged,failure,busy);
             }
 
             private void StartRecording(bool source)
@@ -656,6 +671,11 @@ namespace AtriKeys
 
             internal bool Handle(Key key,ModifierKeys modifiers)
             {
+                if (section != 0)
+                {
+                    if (key == Key.Escape) { SetSection(0); return true; }
+                    return false;
+                }
                 if (recording)
                 {
                     if (key == Key.Escape) { EndRecording(); return true; }
@@ -709,6 +729,7 @@ namespace AtriKeys
             private void Secondary()
             {
                 if (existing == null || SaiKeySync.Writing) return;
+                if (IsGrouped(existing)) { SetSection(2); return; }
                 try
                 {
                     if (existing.Mode == KeyMode.Applied)

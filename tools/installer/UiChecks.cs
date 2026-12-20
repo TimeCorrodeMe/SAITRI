@@ -56,21 +56,25 @@ static class UiChecks
         catch(TargetInvocationException e){return e.GetBaseException() is ArgumentException;}
         return false;
     }
-    static bool HasBadge(BitmapSource bitmap,bool remove,int size)
+    static bool HasActionSilhouette(BitmapSource bitmap,bool remove,int size)
     {
         if(bitmap.PixelWidth!=size||bitmap.PixelHeight!=size)return false;
         var icon=new FormatConvertedBitmap(bitmap,PixelFormats.Bgra32,null,0);
         var pixels=new int[size*size];
         icon.CopyPixels(pixels,size*4,0);
-        int marks=0,opaque=0;
-        foreach(int pixel in pixels)if((pixel>>24)==-1)opaque++;
-        for(int y=size/2;y<size;y++)
-            for(int x=size/2;x<size;x++)
+        var marks=new int[4];
+        int opaque=0;
+        for(int y=0;y<size;y++)
+            for(int x=0;x<size;x++)
             {
                 int pixel=pixels[y*size+x],red=(pixel>>16)&255,green=(pixel>>8)&255,blue=pixel&255;
-                if((pixel>>24)!=0&&(remove?red>225&&red-green>35:green>184&&green-red>45&&blue>145))marks++;
+                if((pixel>>24)==-1)opaque++;
+                if((pixel>>24)!=0&&(remove?red>165&&red-green>32:green>106&&green-red>24&&blue>82))
+                    marks[(x>=size/2?1:0)+(y>=size/2?2:0)]++;
             }
-        return (pixels[0]>>24)==0&&opaque>=size*size*.60&&marks>=size*size*.036;
+        foreach(int corner in new[]{0,size-1,size*(size-1),size*size-1})if((pixels[corner]>>24)!=0)return false;
+        foreach(int area in marks)if(area<size*size*.023)return false;
+        return opaque>=size*size*.32&&opaque<=size*size*.68;
     }
     static void WindowsIcons(string name)
     {
@@ -82,15 +86,31 @@ static class UiChecks
             foreach(int size in sizes)
             {
                 bool found=false;
-                foreach(var frame in frames)if(HasBadge(frame,name=="remove",size)){found=true;break;}
-                Check(found,name+" Windows icon, transparent corner and action badge at "+size+" px");
+                foreach(var frame in frames)if(HasActionSilhouette(frame,name=="remove",size)){found=true;break;}
+                Check(found,name+" Windows icon, full silhouette with four transparent corners at "+size+" px");
             }
         }
     }
     static void ActionIcon(Window window)
     {
         bool remove=(bool)window.GetType().GetField("remove",Members).GetValue(window);
-        Check(HasBadge((BitmapSource)window.Icon,remove,128),remove?"coral lift-off badge":"jade installation badge");
+        Check(HasActionSilhouette((BitmapSource)window.Icon,remove,128),remove?"coral vessel":"jade open box");
+        var scene=window.GetType().GetField("scene",Members).GetValue(window);
+        var emblem=(Canvas)scene.GetType().GetField("emblem",Members).GetValue(scene);
+        Check(emblem.Children.Count>=20&&emblem.Opacity==1&&
+            (string)((FrameworkElement)emblem.Children[0]).Tag==(remove?"vessel":"carton"),
+            "full-size layered artwork is visible without an entrance animation");
+        var face=(Grid)((Viewbox)page).Child;
+        var paper=((SolidColorBrush)face.Resources["Paper"]).Color;
+        var accent=((SolidColorBrush)face.Resources["Accent"]).Color;
+        Check(remove?accent.R>accent.G+36&&paper.R>paper.G:accent.G>accent.R+36&&paper.B>paper.R,
+            "window and primary colors match the full-size artwork");
+        if(remove){
+            Check(Control<TextBlock>("Removed").Text=="将移除"&&Control<TextBlock>("Retained").Text=="将保留"&&
+                Control<TextBlock>("Retained").TranslatePoint(new Point(0,30),page).Y+20<
+                Control<Button>("Primary").TranslatePoint(new Point(),page).Y,
+                "removal and retention are explicit and leave room for confirmation");
+        }
     }
     static void ActionButton(Window window,bool fresh)
     {
@@ -111,7 +131,7 @@ static class UiChecks
         var face=(Canvas)((Viewbox)slot.Content).Child;
         var moving=(System.Windows.Shapes.Path)face.Children[face.Children.Count-1];
         var fixedPart=(System.Windows.Shapes.Path)face.Children[0];
-        Check((string)moving.Tag==(remove?"lid":"arrow")&&(string)fixedPart.Tag==(remove?"bin":"tray")&&
+        Check((string)moving.Tag==(remove?"lid":"bloom")&&(string)fixedPart.Tag==(remove?"bin":"box")&&
             !moving.Data.Bounds.IsEmpty&&!fixedPart.Data.Bounds.IsEmpty&&moving.Fill.ToString()==button.Foreground.ToString(),
             "moving and fixed parts use the Illustrator artwork");
         var cue=glyph.GetType().GetMethod("Cue",Members);
@@ -119,7 +139,7 @@ static class UiChecks
         Check(!moving.RenderTransform.HasAnimatedProperties,"reduced motion keeps a static glyph");
         cue.Invoke(glyph,new object[]{true,true});
         Check(moving.RenderTransform.HasAnimatedProperties&&!fixedPart.RenderTransform.HasAnimatedProperties,
-            "only the lid or arrow moves on focus");
+            "only the lid or flower moves on focus");
         cue.Invoke(glyph,new object[]{false,true});
         var progress=(ContentControl)root.FindName("OperationIcon");
         var progressParts=((Canvas)((Viewbox)progress.Content).Child).Children;
@@ -168,6 +188,27 @@ static class UiChecks
         if(!button.IsEnabled)throw new Exception("Disabled command: "+id);
         button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent,button));
     }
+    static void ThemeMotion()
+    {
+        var type=activeSetup.GetType();
+        var veil=type.GetField("veil",Members);
+        Check(veil.GetValue(activeSetup)==null,"reduced motion skips the theme overlay");
+        type.GetField("motion",Members).SetValue(activeSetup,true);
+        Click("Theme");Layout();
+        var first=veil.GetValue(activeSetup) as Image;
+        Check(first!=null&&!first.IsHitTestVisible&&first.Clip is GeometryGroup&&
+            ((GeometryGroup)first.Clip).Children[1].HasAnimatedProperties,
+            "animated theme change reveals both colors together without intercepting input");
+        Click("Theme");Layout();
+        var last=veil.GetValue(activeSetup) as Image;
+        Check(last!=null&&first.Parent==null&&last!=first,"rapid theme changes replace the previous cover");
+        var frame=new DispatcherFrame();
+        var timer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(620)};
+        timer.Tick+=delegate{timer.Stop();frame.Continue=false;};timer.Start();
+        Dispatcher.PushFrame(frame);
+        Check(veil.GetValue(activeSetup)==null&&last.Parent==null,"completed theme change frees the captured frame");
+        type.GetField("motion",Members).SetValue(activeSetup,false);
+    }
     static void Submit(string expected)
     {
         Click("Primary");
@@ -204,6 +245,7 @@ static class UiChecks
     {
         try
         {
+            AppContext.SetSwitch("Switch.System.Windows.Media.ShouldRenderEvenWhenNoDisplayDevicesAreAvailable",true);
             new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
             WindowsIcons("setup");
             WindowsIcons("remove");
@@ -217,6 +259,7 @@ static class UiChecks
             string exe=Path.Combine(folder,"SAITRI.exe");
             string prefs=Path.Combine(folder,"窗口设置.ini");
             var target=Open(setup,Location(setup,null),true);
+            ThemeMotion();
             Check(Rejects(target,"relative")&&Rejects(target,Path.GetPathRoot(root)),
                 "relative paths and drive roots are rejected before deployment");
             Control<CheckBox>("Desktop").IsChecked=false;
@@ -262,7 +305,15 @@ static class UiChecks
             Submit("更新完成");
             Check(installs==2&&File.Exists(link)&&File.ReadAllText(prefs)=="fixture","retry applies update and keeps settings");
             Open(Assembly.Load(File.ReadAllBytes(Path.Combine(folder,"Uninstall.exe"))),folder);
+            Click("Theme");Layout();
+            Check(Control<TextBlock>("Retained").Text=="将保留"&&
+                ((SolidColorBrush)Control<Button>("Primary").Background).Color.R>
+                ((SolidColorBrush)Control<Button>("Primary").Background).Color.G+42,
+                "light removal theme keeps its distinct action and visible retention list");
             Submit("卸载完成");
+            Layout();
+            Check(Control<TextBlock>("Removed").Text=="已移除"&&Control<TextBlock>("Retained").Text=="已保留",
+                "successful removal confirms what stayed on disk");
             Check(removals==1&&registered==null&&!File.Exists(exe)&&!File.Exists(link)&&!Directory.Exists(menu)&&File.ReadAllText(prefs)=="fixture",
                 "uninstall removes shortcuts and keeps settings");
             Check(Location(setup,folder)==fallback,"stale registrations fall back to the default");

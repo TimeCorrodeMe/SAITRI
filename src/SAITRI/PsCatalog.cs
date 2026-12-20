@@ -14,6 +14,7 @@ namespace AtriKeys
     {
         internal string Name="",Group="",Key="",Tool="",Uid="",SampleId="",Search,PreviewFile;
         internal int Index;
+        internal bool LiveOnly;
         internal double Size,Hardness=-1,Roundness=100,Angle;
     }
 

@@ -367,8 +367,10 @@ namespace AtriKeys
             }
             var candidate = profile.Groups[groupIndex].Tools.FirstOrDefault(t => t.TargetId == targetId) ??
                 profile.Tools.FirstOrDefault(t => t.TargetId == targetId);
-            return candidate != null && SwitchGroup(profile.Groups.FindIndex(g => g.Id == candidate.GroupId)) &&
-                SelectSlot(candidate.GridIndex) && active() && CommitSelection(candidate);
+            if(candidate==null||!SwitchGroup(profile.Groups.FindIndex(g=>g.Id==candidate.GroupId))||
+                !SelectSlot(candidate.GridIndex)||!active()||!CommitSelection(candidate))return false;
+            BrushShelf.Record(profile,candidate);
+            return true;
         }
 
         internal bool IsSelected(SaiTool tool)

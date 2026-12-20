@@ -24,7 +24,7 @@ namespace AtriKeys
             internal readonly Grid Root=new Grid{Margin=new Thickness(0,2,16,14)};
             internal Grid Preview;
             internal BrushCardLayout Layout;
-            internal Button Body, Draw, Enlarge;
+            internal Button Body, Draw, Enlarge, Favorite;
             internal StackPanel Actions;
             internal TextBlock Source;
             internal SwatchImage Sample;
@@ -107,9 +107,11 @@ namespace AtriKeys
 
             var toolbar=new DockPanel{Margin=new Thickness(0,0,16,12)};
             psDensity=GalleryViewButton();
+            psDensity.VerticalAlignment=VerticalAlignment.Top;
             DockPanel.SetDock(psDensity,Dock.Right);toolbar.Children.Add(psDensity);
             RefreshViewButtons();
             psReplay=BrushAction("重播可见实测","replay",null);
+            psReplay.VerticalAlignment=VerticalAlignment.Top;
             psReplay.Click+=delegate{ReplayPs();};
             DockPanel.SetDock(psReplay,Dock.Right);toolbar.Children.Add(psReplay);
             var toggle=new StackPanel{Orientation=Orientation.Horizontal};
@@ -120,6 +122,7 @@ namespace AtriKeys
                     HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(2,0,0,0),RenderTransform=psKnob}};
             toggle.Children.Add(psTrack);
             psAuto=MakeButton("自动补图",toggle,Transparent,Hover,Transparent,103,31);
+            psAuto.VerticalAlignment=VerticalAlignment.Top;
             psAuto.ToolTip="开启后，在本页连接 Photoshop 时自动补齐缺少的实测图。"+PsTrialHint;
             psAuto.Click+=delegate{TogglePsAuto();};
             psAuto.Margin=new Thickness(0,0,5,0);DockPanel.SetDock(psAuto,Dock.Right);toolbar.Children.Add(psAuto);
@@ -130,7 +133,8 @@ namespace AtriKeys
             psGroupButton=MakeButton("选择画笔分组",groupRow,Surface,Hover,Frame,132,31);
             psGroupButton.HorizontalContentAlignment=HorizontalAlignment.Stretch;
             psGroupButton.Click+=delegate{ShowPsGroups();};
-            psGroupButton.Margin=new Thickness(0,0,12,0);toolbar.Children.Add(psGroupButton);
+            var choices=new WrapPanel();
+            psGroupButton.Margin=new Thickness(0,0,12,0);choices.Children.Add(psGroupButton);
             var filters=new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center};
             foreach(string name in new[]{"全部","已实测","待实测"})
             {
@@ -140,7 +144,9 @@ namespace AtriKeys
                 button.Click+=delegate{psFilter=index;PsPopulate(0);};
                 psFilters.Add(button);filters.Children.Add(button);
             }
-            toolbar.Children.Add(filters);AddAt(page,toolbar,1);
+            choices.Children.Add(filters);
+            choices.Children.Add(PsShelfBar());
+            toolbar.Children.Add(choices);AddAt(page,toolbar,1);
 
             var info=new StackPanel{Margin=new Thickness(1,0,16,9)};
             var line=new DockPanel();
@@ -263,11 +269,14 @@ namespace AtriKeys
         {
             psSearchDelay.Stop();
             var words=GuideData.Normalize(psQuery.Text).Split(new[]{' '},StringSplitOptions.RemoveEmptyEntries);
-            if(words.Length==0&&psGroup==null&&psFilter==0)psResults=psAll;
+            psShelf.Bind(psAll);
+            var list=psShelfFilter==ShelfFilter.Favorites?psShelf.Favorites:
+                psShelfFilter==ShelfFilter.Recent?psShelf.Recent:psAll;
+            if(words.Length==0&&psGroup==null&&psFilter==0)psResults=list;
             else
             {
                 psResults=new List<PsPreset>();
-                foreach(var pen in psAll)
+                foreach(var pen in list)
                 {
                     if(psGroup!=null&&PsGroupName(pen)!=psGroup)continue;
                     if(psFilter!=0&&psMeasured.Contains(pen)!=(psFilter==1))continue;
@@ -298,7 +307,11 @@ namespace AtriKeys
             for(int i=0;i<psFilters.Count;i++)BrushTab(psFilters[i],psFilter==i);
             int first=psIndex*PsPageSize,count=Math.Min(PsPageSize,psResults.Count-first);
             bool same=count==psVisible.Count&&count==psCards.Children.Count;
-            for(int i=0;same&&i<count;i++)same=psVisible.ContainsKey(psResults[first+i]);
+            for(int i=0;same&&i<count;i++)
+            {
+                PsCard current;
+                same=psVisible.TryGetValue(psResults[first+i],out current)&&psCards.Children[i]==current.Root;
+            }
             StopScroll();
             if(!same)
             {
@@ -327,6 +340,12 @@ namespace AtriKeys
             else if(psOperation==PsOperation.Read)psEmpty.Show(null,"正在读取 Photoshop 画笔…");
             else if(psAll.Count==0)
                 psEmpty.Show("brush","还没有读到画笔","在 Photoshop 中打开画笔面板，然后重新读取。","重新读取",ReadPs);
+            else if(psShelfFilter==ShelfFilter.Favorites&&psShelf.Favorites.Count==0)
+                psEmpty.Show("favorite","还没有收藏画笔","在画笔卡片上点爱心，常用画笔就会出现在这里。","查看全部",ResetPsFilters);
+            else if(psShelfFilter==ShelfFilter.Recent&&psShelf.Recent.Count==0)
+                psEmpty.Show("clock","还没有选用记录","连接 Photoshop 后，在这里选用过的画笔会按时间排列。","查看全部",ResetPsFilters);
+            else if(psShelfFilter!=ShelfFilter.None)
+                psEmpty.Show("search","没有匹配的画笔","可清除搜索、分组、收藏和实测筛选。","清除筛选",ResetPsFilters);
             else if(String.IsNullOrWhiteSpace(psQuery.Text)&&psGroup==null&&psFilter==2)
                 psEmpty.Show("brush","现有画笔都已实测","可以回到全部画笔查看实测图。","查看全部",ResetPsFilters);
             else if(String.IsNullOrWhiteSpace(psQuery.Text)&&psGroup==null&&psFilter==1)
@@ -340,7 +359,8 @@ namespace AtriKeys
 
         private void ResetPsFilters()
         {
-            psFilter=0;psGroup=null;
+            psFilter=0;psGroup=null;psShelfFilter=ShelfFilter.None;
+            RefreshPsShelf();
             if(psQuery.Text.Length>0)psQuery.Clear();else PsPopulate(0);
             psQuery.Focus();
         }
@@ -371,7 +391,9 @@ namespace AtriKeys
             var actions=tile.Actions=new StackPanel{Orientation=Orientation.Horizontal};
             tile.Draw=CardCommand("实测 "+pen.Name,"canvas-trial",b=>RenderPs(new[]{pen},false));
             actions.Children.Add(tile.Draw);
-            layout.AttachActions(actions);
+            tile.Favorite=CardCommand("收藏 "+pen.Name,"favorite",b=>TogglePsFavorite(tile));
+            layout.AttachActions(actions,tile.Favorite);
+            UpdatePsFavorite(tile,false);
             layout.Track(edge);
             layout.Mark(pen.Key==psLast);
             edge.MouseEnter+=delegate{InkClock.Hover(edge,tile.Sample);};
@@ -818,6 +840,7 @@ namespace AtriKeys
             bool idle=psOperation==PsOperation.None;
             bool rendering=psOperation==PsOperation.Draw;
             bool waiting=psStop!=null&&psStop.IsCancellationRequested;
+            psReturn.IsEnabled=idle&&psConnected;
             if(psRoute!=null)psRoute.IsEnabled=idle&&psConnected&&psLarge.Source!=null;
             psRefresh.IsEnabled=idle;
             psAuto.IsEnabled=idle;
@@ -887,9 +910,11 @@ namespace AtriKeys
                 psThumbs.Clear();psFull.Clear();
                 psVisible.Clear();psPrevious.Clear();
                 psAll=list;psMeasured=images.Item1;psTips=images.Item2;
+                psShelf.Bind(list);RefreshPsShelf();
                 psErrors.Clear();
                 if(psGroup!=null&&!psAll.Any(p=>PsGroupName(p)==psGroup))psGroup=null;
-                if(!String.IsNullOrWhiteSpace(library.Message))PsTell(library.Message,!psConnected&&psProcess);
+                if(!String.IsNullOrEmpty(psShelf.Error))PsTell(psShelf.Error,true);
+                else if(!String.IsNullOrWhiteSpace(library.Message))PsTell(library.Message,!psConnected&&psProcess);
                 else PsTell(psConnected?"点击切换画笔，右键放大实测图。实测只用临时文档。":"打开 Photoshop 后可以选笔和实测。");
                 ok=true;
             }
@@ -941,9 +966,7 @@ namespace AtriKeys
                 PsTell("正在切换至「"+pen.Name+"」…");
                 await PsBridge.SelectAsync(pen,job.Token);
                 job.Token.ThrowIfCancellationRequested();
-                psLast=pen.Key;
-                foreach(var tile in psVisible.Values)if(tile.Layout!=null)tile.Layout.Mark(tile.Pen.Key==psLast);
-                PsTell("已切换至「"+pen.Name+"」。");
+                PsSelected(pen);
             }
             catch(OperationCanceledException){}
             catch(Exception ex){if(!job.IsCancellationRequested)PsTell(ex.GetBaseException().Message,true);}

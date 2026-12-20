@@ -145,6 +145,19 @@
             </ControlTemplate>
           </CheckBox.Template>
         </CheckBox>
+        <StackPanel Name="Retention" Visibility="Collapsed" Margin="2,15,0,1">
+          <DockPanel Height="28">
+            <ContentControl Name="RemoveIcon" Foreground="{DynamicResource Warning}" VerticalAlignment="Center" Margin="0,0,9,0"/>
+            <TextBlock Name="Removed" AutomationProperties.AutomationId="Removed" Text="将移除" Width="59" FontWeight="SemiBold"
+                       Foreground="{DynamicResource Warning}" VerticalAlignment="Center"/>
+            <TextBlock Text="程序文件、快捷方式和开机启动项" VerticalAlignment="Center"/>
+          </DockPanel>
+          <DockPanel Height="28" Margin="0,5,0,0">
+            <ContentControl Name="KeepIcon" Foreground="{DynamicResource Letter}" VerticalAlignment="Center" Margin="0,0,9,0"/>
+            <TextBlock Name="Retained" AutomationProperties.AutomationId="Retained" Text="将保留" Width="59" FontWeight="SemiBold" VerticalAlignment="Center"/>
+            <TextBlock Text="画笔、键位方案、手册、统计和备份" VerticalAlignment="Center"/>
+          </DockPanel>
+        </StackPanel>
         <TextBlock Name="Note" Foreground="{DynamicResource Quiet}" FontSize="13" LineHeight="21" TextWrapping="Wrap"
                    TextTrimming="CharacterEllipsis" MaxHeight="42" Margin="2,8,0,0"/>
       </StackPanel>

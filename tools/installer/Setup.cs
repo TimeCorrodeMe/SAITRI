@@ -57,6 +57,7 @@ namespace SaitriSetup
         ActionGlyph command;
         readonly Button primary,dismiss;
         readonly CheckBox desktop;
+        Image veil;
         readonly string verb;
         readonly bool update;
         bool motion=SystemParameters.ClientAreaAnimation;
@@ -98,7 +99,7 @@ namespace SaitriSetup
             Icon=image;
             using(var input=Artwork.Resource("Setup.xaml"))root=(Grid)System.Windows.Markup.XamlReader.Load(input);
             Content=new Viewbox{Child=root};
-            scene=new Nocturne(Part<Grid>("Garden"));
+            scene=new Nocturne(Part<Grid>("Garden"),remove);
             body=Part<Grid>("Body");
             primary=Part<Button>("Primary");dismiss=Part<Button>("Dismiss");
             desktop=Part<CheckBox>("Desktop");
@@ -158,7 +159,12 @@ namespace SaitriSetup
                 if(tick!=null&&motion)tick.BeginAnimation(System.Windows.Shapes.Shape.StrokeDashOffsetProperty,Artwork.Ease(9,0,180));
             };
             ShowPart("Desktop",choice.HasValue);
-            string note=remove?"请先从系统托盘退出 SAITRI。":
+            if(remove){
+                ShowPart("Retention",true);
+                new ActionGlyph(Part<ContentControl>("RemoveIcon"),"remove",18);
+                Artwork.Icon(Part<ContentControl>("KeepIcon"),"ink-case",18);
+            }
+            string note=remove?"SAI2 和 Photoshop 中的画笔不会变动。":
                 update?"请先从系统托盘退出旧版 SAITRI。":
                 choice.HasValue?"可直接输入路径，建议使用可写的专用文件夹。":"保留现有桌面快捷方式，请从开始菜单打开 SAITRI。";
             Text("Note",note);
@@ -174,7 +180,7 @@ namespace SaitriSetup
             Text("Version","v"+Build.Version.Split('+')[0]+(Build.Version.Contains("+dev.")?"  预览":""));
             Part<Border>("BuildTag").ToolTip=Build.Version;
             Text("Heading",verb+" SAITRI");
-            Text("Caption",remove?"移除程序和快捷方式，保留画笔、手册、统计和备份。":
+            Text("Caption",remove?"请先从系统托盘退出 SAITRI，再确认卸载。":
                 update?"原位更新，保留你的画笔、快捷键、草稿和统计。":"管理 SAI2 和 Photoshop 画笔，随时速查快捷键。");
             ActionLabel(remove?"确认卸载":update?"立即更新":"立即安装",actionKind);
             if(remove)primary.SetResourceReference(Control.BackgroundProperty,"Warning");
@@ -219,20 +225,53 @@ namespace SaitriSetup
             };
         }
 
+        // Reveal matched foreground and background colors together. Cross-fading
+        // opposite palettes would make text disappear midway through the change.
+        void ClearVeil()
+        {
+            if(veil==null)return;
+            root.Children.Remove(veil);
+            veil=null;
+        }
+
+        void RevealPalette(Button origin)
+        {
+            if(root.ActualWidth==0||root.ActualHeight==0)return;
+            var center=origin.TranslatePoint(new Point(origin.ActualWidth/2,origin.ActualHeight/2),root);
+            var bounds=new Rect(root.RenderSize);
+            var dpi=VisualTreeHelper.GetDpi(root);
+            double scale=Math.Min(2,dpi.DpiScaleX);
+            var frame=new RenderTargetBitmap((int)Math.Ceiling(bounds.Width*scale),(int)Math.Ceiling(bounds.Height*scale),
+                96*scale,96*scale,PixelFormats.Pbgra32);
+            frame.Render(root);
+            frame.Freeze();
+            ClearVeil();
+            var aperture=new EllipseGeometry(center,0,0);
+            var clip=new GeometryGroup{FillRule=FillRule.EvenOdd,Children={new RectangleGeometry(bounds),aperture}};
+            var image=veil=new Image{Source=frame,Stretch=Stretch.Fill,Clip=clip,IsHitTestVisible=false};
+            Grid.SetColumnSpan(image,2);
+            root.Children.Add(image);
+            double radius=Math.Sqrt(bounds.Width*bounds.Width+bounds.Height*bounds.Height);
+            var open=Artwork.Ease(0,radius,390);
+            open.EasingFunction=new QuadraticEase{EasingMode=EasingMode.EaseInOut};
+            aperture.BeginAnimation(EllipseGeometry.RadiusXProperty,open);
+            open.Completed+=delegate{if(veil==image)ClearVeil();};
+            aperture.BeginAnimation(EllipseGeometry.RadiusYProperty,open);
+        }
+
         void SetPalette(bool animate)
         {
+            var theme=Part<Button>("Theme");
+            if(animate)RevealPalette(theme);
             string[] keys={"Paper","Panel","Ink","Quiet","Edge","PathInk","Accent","OnAccent","Hover","KeyFace","Letter","Gold","Rim","Warning"};
             string[] dark={"162034","1D2C43","F0F5FB","ACBED3","34455D","D2E2F1","B7EAE3","133337","24A5CDDE","283B54","D2F5F0","FFE1A5","536C859D","FFB9AF"};
             string[] light={"FAFBFB","EFF5F5","162F3D","496373","D2E0E2","274856","23686A","FFFFFF","18165161","FFFFFF","174A50","9B6838","65A0B5B8","A23B38"};
-            for(int i=0;i<keys.Length;i++){
-                var brush=Artwork.Brush((day?light:dark)[i]);
-                var old=root.Resources[keys[i]] as SolidColorBrush;
-                if(animate&&old!=null)brush.BeginAnimation(SolidColorBrush.ColorProperty,
-                    new ColorAnimation(old.Color,brush.Color,TimeSpan.FromMilliseconds(200)));
-                root.Resources[keys[i]]=brush;
+            if(remove){
+                dark=new[]{"281E30","36283E","FFF5F3","D8BDCA","574054","F6DBDD","FFC0A7","502130","27F0A9A4","44314B","FFE6CD","FFD4A1","53986A74","FFAF9E"};
+                light=new[]{"FFFAF8","F9EDEA","392332","70505C","E7D4D5","593442","9B394A","FFFFFF","1D882E53","FFFFFF","672F44","9B5538","6FCE999D","962B3E"};
             }
-            scene.Theme(day,animate);
-            var theme=Part<Button>("Theme");
+            for(int i=0;i<keys.Length;i++)root.Resources[keys[i]]=Artwork.Brush((day?light:dark)[i]);
+            scene.Theme(day);
             theme.SetResourceReference(Control.ForegroundProperty,day?"Accent":"Gold");
             Artwork.Icon(theme,day?"theme":"daylight",18);
             theme.ToolTip=day?"切换至深色":"切换至浅色";
@@ -291,6 +330,7 @@ namespace SaitriSetup
 
         void Start()
         {
+            ClearVeil();
 #if !REMOVE
             if(!update)
             {
@@ -307,7 +347,7 @@ namespace SaitriSetup
             Part<TextBlock>("ProgressPath").ToolTip=target.Folder;
             stages.Clear();
             BeginAnimation(ProgressProperty,null);ProgressChanged(0);
-            if(motion){scene.Bloom(remove);Reveal();}
+            if(motion){scene.Deploy();Reveal();}
             bool link=desktop.IsChecked==true;
             target.Progress=(position,action)=>Dispatcher.BeginInvoke(new Action(()=>Report(position,action)));
             // Keep shell shortcut COM work in an STA, off the window's dispatcher.
@@ -366,6 +406,7 @@ namespace SaitriSetup
 
         void Finish(string error)
         {
+            ClearVeil();
             busy=false;dismiss.IsEnabled=true;
             target.Progress=null;
             ShowPart("BuildTag",true);
@@ -387,7 +428,7 @@ namespace SaitriSetup
                     Text("Reason",error);ShowPart("Problem",true);
                 }
                 ActionLabel("重试","replay");
-                if(motion&&remove)scene.Bloom(false,true);
+                if(motion)scene.Restore();
             }else{
                 done=true;
                 Text("Heading",verb+"完成");ShowPart("Seal",true);
@@ -395,7 +436,7 @@ namespace SaitriSetup
                     "从速查窗右上角进入画笔管理和绘画统计。");
                 ShowPart("Details",remove);ShowPart("Ready",!remove);ShowPart("Help",!remove);
                 ShowPart("Cancel",!remove);Part<Button>("Cancel").Content="关闭";
-                if(remove)Text("Note","SAI2 和 Photoshop 中的画笔不受影响。");
+                if(remove){Text("Removed","已移除");Text("Retained","已保留");}
                 primary.SetResourceReference(Control.BackgroundProperty,"Accent");
                 ActionLabel(remove?"完成":"打开 SAITRI",remove?"done":"next");
                 if(motion){

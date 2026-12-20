@@ -14,26 +14,38 @@ namespace AtriKeys
         private enum ShelfFilter { None, Favorites, Recent, Collection, Duplicates }
         private ShelfFilter shelfFilter;
         private string shelfName;
-        private Button shelfFavorites, shelfRecent, shelfSets, shelfOrganize;
+        private Button shelfFavorites, shelfRecent, shelfSets, shelfOrganize, shelfPrevious;
         private Popup shelfPopup;
 
         private FrameworkElement CollectionBar()
         {
-            var row = new DockPanel { Height = 32,
-                HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
+            var row = new WrapPanel { MinHeight = 32, VerticalAlignment = VerticalAlignment.Center };
             shelfFavorites = ShelfButton("收藏画笔", 96);
             shelfRecent = ShelfButton("最近使用的画笔", 96);
-            shelfSets = ShelfButton("管理画笔集", 136);
+            var sets = shelfSets = ShelfButton("管理画笔集", 136);
+            row.SizeChanged+=delegate{
+                var compact=row.ActualWidth<466;
+                foreach(Button item in row.Children){
+                    item.Padding=new Thickness(compact?4:9,0,compact?4:9,0);
+                    item.Margin=new Thickness(0,0,compact?2:5,0);
+                }
+                sets.MaxWidth=compact?102:136;
+            };
             shelfOrganize = ShelfButton("整理画笔", 104);
+            shelfPrevious = ShelfButton("换回上一支画笔", 94);
             shelfFavorites.Click += delegate { SelectShelf(ShelfFilter.Favorites, null); };
             shelfRecent.Click += delegate { SelectShelf(ShelfFilter.Recent, null); };
             shelfSets.Click += delegate { ManageCollections(null, shelfSets); };
             shelfOrganize.Click += delegate { OpenShelfPopup(null, shelfOrganize, Organizer); };
-            DockPanel.SetDock(shelfOrganize, Dock.Right);
-            row.Children.Add(shelfOrganize);
+            shelfPrevious.Click+=delegate{
+                var tool=BrushShelf.Previous(galleryProfile);
+                if(tool!=null&&!choosingPens)UseTool(tool);
+            };
             row.Children.Add(shelfFavorites);
             row.Children.Add(shelfRecent);
+            row.Children.Add(shelfPrevious);
             row.Children.Add(shelfSets);
+            row.Children.Add(shelfOrganize);
             RefreshCollections();
             return row;
         }
@@ -69,16 +81,28 @@ namespace AtriKeys
             AutomationProperties.SetHelpText(button, hint);
         }
 
+        private static void PreviousCaption(Button button,string name)
+        {
+            button.Visibility=String.IsNullOrEmpty(name)?Visibility.Collapsed:Visibility.Visible;
+            if(button.Visibility==Visibility.Collapsed)return;
+            var hint="换回上一支画笔 · "+name;
+            ShelfCaption(button,false,"上一支",hint,"brush-return");
+            AutomationProperties.SetName(button,hint);
+        }
+
         private void RefreshCollections()
         {
             if (galleryProfile == null || shelfSets == null) return;
             int count = BrushShelf.Count(galleryProfile, activeBrushIds, false, null);
             ShelfCaption(shelfFavorites, shelfFilter == ShelfFilter.Favorites, "收藏  " + count,
-                count == 0 ? "点击画笔右上角的爱心收藏" : "筛选已收藏的画笔，再次点击取消",
+                count == 0 ? "点击画笔卡片上的爱心收藏" : "筛选已收藏的画笔，再次点击取消",
                 shelfFilter == ShelfFilter.Favorites ? "favorite-full" : "favorite");
             int recent = BrushShelf.Count(galleryProfile, activeBrushIds, true, null);
             ShelfCaption(shelfRecent, shelfFilter == ShelfFilter.Recent, "最近  " + recent,
                 "最近选用的 " + BrushShelf.RecentLimit + " 支画笔，再次点击取消", "clock");
+            var previous=BrushShelf.Previous(galleryProfile);
+            PreviousCaption(shelfPrevious,previous==null?null:previous.Name);
+            shelfPrevious.IsEnabled=!choosingPens;
             ShelfCaption(shelfSets, shelfFilter == ShelfFilter.Collection, shelfName ?? "画笔集",
                 shelfName == null ? "新建或管理画笔集" : "当前画笔集 · " + shelfName, "folder");
             bool repeated = shelfFilter == ShelfFilter.Duplicates;
@@ -91,7 +115,7 @@ namespace AtriKeys
             if (shelfPopup != null) shelfPopup.IsOpen = false;
             shelfFilter = ShelfFilter.None;
             shelfName = null;
-            shelfFavorites = shelfRecent = shelfSets = shelfOrganize = null;
+            shelfFavorites = shelfRecent = shelfSets = shelfOrganize = shelfPrevious = null;
         }
 
         private List<SaiTool> FilterCollection(List<SaiTool> input)

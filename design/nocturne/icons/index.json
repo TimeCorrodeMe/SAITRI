@@ -5,6 +5,36 @@
   ],
   "icons": [
     {
+      "id": "brush-return",
+      "label": "换回上一支画笔",
+      "group": "brushes"
+    },
+    {
+      "id": "key-exchange",
+      "label": "交换键位",
+      "group": "actions"
+    },
+    {
+      "id": "scheme-keys",
+      "label": "键位方案",
+      "group": "actions"
+    },
+    {
+      "id": "scheme-paint",
+      "label": "插画方案",
+      "group": "actions"
+    },
+    {
+      "id": "scheme-line",
+      "label": "线稿方案",
+      "group": "actions"
+    },
+    {
+      "id": "scheme-color",
+      "label": "上色方案",
+      "group": "actions"
+    },
+    {
       "id": "ink-case",
       "label": "我的画笔",
       "group": "brushes"

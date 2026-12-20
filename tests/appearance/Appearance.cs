@@ -103,7 +103,7 @@ internal static class Appearance
                 if (!rest.Any(p => p != 0) || !rest.SequenceEqual(Raster(icon)))
                     throw new InvalidOperationException("Bad rest frame: " + size + "/" + id);
             }
-            Check(ids.Length==72, size + "px animated icons: " + ids.Length + " at rest, halfway, active and reversed");
+            Check(ids.Length==78, size + "px animated icons: " + ids.Length + " at rest, halfway, active and reversed");
             int center = (size * 7 / 12) * size + size / 2;
             var heart = Icon("favorite-full", ink, size);
             Check(Raster(Icon("favorite", ink, size))[center] == 0 && Raster(heart)[center] == -65536,

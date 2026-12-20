@@ -469,7 +469,7 @@ namespace AtriKeys
             if (sourceProfile != null)
             {
                 var runtime = SaiKeySync.Active(sourceProfile).ToList();
-                var liveTools = runtime.Where(e => e.Id != 0).ToDictionary(e => e.Id);
+                var liveTools = runtime.Where(e => e.Id != 0).GroupBy(e => e.Id).ToDictionary(g => g.Key,g => g.First());
                 var synced = SaiKeySync.Entries.Where(e => e.Mode == KeyMode.Applied).ToDictionary(e => e.Id);
                 var generated = new Dictionary<string,ShortcutEntry>();
                 var visited = new HashSet<int>();
