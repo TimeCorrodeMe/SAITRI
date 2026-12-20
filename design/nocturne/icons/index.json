@@ -1,0 +1,366 @@
+{
+  "sizes": [
+    16,
+    24
+  ],
+  "icons": [
+    {
+      "id": "ink-case",
+      "label": "我的画笔",
+      "group": "brushes"
+    },
+    {
+      "id": "ink-library",
+      "label": "内置笔刷",
+      "group": "brushes"
+    },
+    {
+      "id": "pack-portrait",
+      "label": "角色插画",
+      "group": "brushes"
+    },
+    {
+      "id": "pack-practice",
+      "label": "基础练习",
+      "group": "brushes"
+    },
+    {
+      "id": "ink-play",
+      "label": "动态演示",
+      "group": "brushes"
+    },
+    {
+      "id": "ink-still",
+      "label": "静态样张",
+      "group": "brushes"
+    },
+    {
+      "id": "pen-contact",
+      "label": "落笔试画",
+      "group": "brushes"
+    },
+    {
+      "id": "mouse-contact",
+      "label": "鼠标试画",
+      "group": "brushes"
+    },
+    {
+      "id": "daylight",
+      "label": "切换至浅色",
+      "group": "navigation"
+    },
+    {
+      "id": "quick-guide",
+      "label": "返回右侧速查",
+      "group": "navigation"
+    },
+    {
+      "id": "expand",
+      "label": "打开主窗口",
+      "group": "navigation"
+    },
+    {
+      "id": "sidebar",
+      "label": "展开或收起侧栏",
+      "group": "navigation"
+    },
+    {
+      "id": "switch-app",
+      "label": "切换绘画软件",
+      "group": "navigation"
+    },
+    {
+      "id": "back",
+      "label": "返回上一级",
+      "group": "navigation"
+    },
+    {
+      "id": "next",
+      "label": "前往下一级",
+      "group": "navigation"
+    },
+    {
+      "id": "chevron-left",
+      "label": "上一页或上一支",
+      "group": "navigation"
+    },
+    {
+      "id": "chevron-right",
+      "label": "下一页或下一支",
+      "group": "navigation"
+    },
+    {
+      "id": "chevron-down",
+      "label": "展开选项",
+      "group": "navigation"
+    },
+    {
+      "id": "settings",
+      "label": "设置",
+      "group": "navigation"
+    },
+    {
+      "id": "theme",
+      "label": "切换外观",
+      "group": "navigation"
+    },
+    {
+      "id": "minimize",
+      "label": "最小化",
+      "group": "navigation"
+    },
+    {
+      "id": "maximize",
+      "label": "最大化",
+      "group": "navigation"
+    },
+    {
+      "id": "restore",
+      "label": "还原窗口",
+      "group": "navigation"
+    },
+    {
+      "id": "close",
+      "label": "关闭或收起",
+      "group": "navigation"
+    },
+    {
+      "id": "search",
+      "label": "搜索",
+      "group": "actions"
+    },
+    {
+      "id": "filter",
+      "label": "筛选",
+      "group": "actions"
+    },
+    {
+      "id": "more",
+      "label": "更多操作",
+      "group": "actions"
+    },
+    {
+      "id": "add",
+      "label": "新增条目",
+      "group": "actions"
+    },
+    {
+      "id": "edit",
+      "label": "编辑条目",
+      "group": "actions"
+    },
+    {
+      "id": "delete",
+      "label": "删除条目",
+      "group": "actions"
+    },
+    {
+      "id": "save",
+      "label": "保存或确认",
+      "group": "actions"
+    },
+    {
+      "id": "book",
+      "label": "手册",
+      "group": "actions"
+    },
+    {
+      "id": "keyboard",
+      "label": "快捷键",
+      "group": "actions"
+    },
+    {
+      "id": "folder",
+      "label": "素材文件夹",
+      "group": "actions"
+    },
+    {
+      "id": "layers",
+      "label": "素材库",
+      "group": "actions"
+    },
+    {
+      "id": "import",
+      "label": "导入素材",
+      "group": "actions"
+    },
+    {
+      "id": "export",
+      "label": "导出文件",
+      "group": "actions"
+    },
+    {
+      "id": "brush",
+      "label": "画笔管理",
+      "group": "brushes"
+    },
+    {
+      "id": "quick-picker",
+      "label": "快速选笔",
+      "group": "brushes"
+    },
+    {
+      "id": "pick-brush",
+      "label": "在绘画软件中使用这支笔",
+      "group": "brushes"
+    },
+    {
+      "id": "eraser",
+      "label": "橡皮或清空试笔",
+      "group": "brushes"
+    },
+    {
+      "id": "compare",
+      "label": "对比画笔",
+      "group": "brushes"
+    },
+    {
+      "id": "small-cards",
+      "label": "紧凑卡片",
+      "group": "brushes"
+    },
+    {
+      "id": "large-cards",
+      "label": "大卡片",
+      "group": "brushes"
+    },
+    {
+      "id": "favorite",
+      "label": "收藏或取消收藏",
+      "group": "brushes"
+    },
+    {
+      "id": "folder-plus",
+      "label": "加入画笔集",
+      "group": "brushes"
+    },
+    {
+      "id": "details",
+      "label": "放大并查看详情",
+      "group": "brushes"
+    },
+    {
+      "id": "manage",
+      "label": "画笔编辑器",
+      "group": "brushes"
+    },
+    {
+      "id": "panel-sample",
+      "label": "从 SAI2 原生面板取样",
+      "group": "sampling"
+    },
+    {
+      "id": "canvas-trial",
+      "label": "在画布试画",
+      "group": "sampling"
+    },
+    {
+      "id": "measure-batch",
+      "label": "批量补图或补齐实测",
+      "group": "sampling"
+    },
+    {
+      "id": "pressure",
+      "label": "压感曲线",
+      "group": "sampling"
+    },
+    {
+      "id": "play",
+      "label": "开始播放",
+      "group": "sampling"
+    },
+    {
+      "id": "replay",
+      "label": "从头重播",
+      "group": "sampling"
+    },
+    {
+      "id": "pause",
+      "label": "暂停笔迹回放",
+      "group": "sampling"
+    },
+    {
+      "id": "ink-tempo",
+      "label": "调整回放速度",
+      "group": "sampling"
+    },
+    {
+      "id": "sample-host",
+      "label": "宿主实测样张",
+      "group": "sampling"
+    },
+    {
+      "id": "sample-local",
+      "label": "本地模拟样张",
+      "group": "sampling"
+    },
+    {
+      "id": "study-tip",
+      "label": "用笔提示",
+      "group": "sampling"
+    },
+    {
+      "id": "ink-split",
+      "label": "滑动对照落笔前后",
+      "group": "sampling"
+    },
+    {
+      "id": "ink-focus",
+      "label": "查看本步局部",
+      "group": "sampling"
+    },
+    {
+      "id": "zoom-in",
+      "label": "放大样张",
+      "group": "sampling"
+    },
+    {
+      "id": "zoom-out",
+      "label": "缩小样张",
+      "group": "sampling"
+    },
+    {
+      "id": "pick-ink",
+      "label": "选中画笔",
+      "group": "sampling"
+    },
+    {
+      "id": "stop",
+      "label": "停止采集、实测或播放",
+      "group": "sampling"
+    },
+    {
+      "id": "sync",
+      "label": "刷新或同步目录",
+      "group": "sampling"
+    },
+    {
+      "id": "undo",
+      "label": "撤销上一笔",
+      "group": "sampling"
+    },
+    {
+      "id": "stats",
+      "label": "使用统计",
+      "group": "statistics"
+    },
+    {
+      "id": "calendar",
+      "label": "日历视图",
+      "group": "statistics"
+    },
+    {
+      "id": "clock",
+      "label": "最近使用",
+      "group": "statistics"
+    },
+    {
+      "id": "activity",
+      "label": "活动趋势",
+      "group": "statistics"
+    }
+  ],
+  "states": {
+    "favorite-full": "favorite"
+  }
+}

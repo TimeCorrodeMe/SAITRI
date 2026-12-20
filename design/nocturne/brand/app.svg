@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100">
+<title>SAITRI / Nocturne / app</title>
+<defs><radialGradient id="indigo" cx="50%" cy="29%" r="72%"><stop offset="0" stop-color="#324B65"/><stop offset=".66" stop-color="#1B2B44"/><stop offset="1" stop-color="#141C30"/></radialGradient></defs>
+<path id="tile" d="M50 1C72.8 1 83.8 1 91.4 8.6C99 16.2 99 27.2 99 50C99 72.8 99 83.8 91.4 91.4C83.8 99 72.8 99 50 99C27.2 99 16.2 99 8.6 91.4C1 83.8 1 72.8 1 50C1 27.2 1 16.2 8.6 8.6C16.2 1 27.2 1 50 1Z" fill="url(#indigo)" stroke="#99BDDF" stroke-opacity="0.2" stroke-width="0.86"/>
+<path id="nocturne" transform="translate(11 10.5) scale(.78)" fill="#C3ECEB" d="M50 3Q54 15 64 28C65 39 56 50 50 60C45 50 35 39 36 28Q46 15 50 3Z M3 21C21 23 36 38 43 58C39 51 28 45 19 41Q38 55 42 66C13 63 15 43 3 21Z M97 21C79 23 64 38 57 58C61 51 72 45 81 41Q62 55 58 66C87 63 85 43 97 21Z M4 66C22 69 33 66 41 72C23 83 9 78 4 66Z M96 66C78 69 67 66 59 72C77 83 91 78 96 66Z M50 67L58 77Q51 86 50 98Q49 86 42 77Z"/>
+</svg>

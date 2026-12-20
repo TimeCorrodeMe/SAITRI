@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <Configuration Condition=" '$(Configuration)' == '' ">Debug</Configuration>
+    <Platform Condition=" '$(Platform)' == '' ">AnyCPU</Platform>
+    <ProjectGuid>{81FFCA6C-E610-4569-B5B3-5EA9BFABF7B3}</ProjectGuid>
+    <OutputType>WinExe</OutputType>
+    <RootNamespace>AtriKeys</RootNamespace>
+    <AssemblyName>SAITRI</AssemblyName>
+    <TargetFrameworkVersion>v4.8</TargetFrameworkVersion>
+    <GenerateTargetFrameworkAttribute>false</GenerateTargetFrameworkAttribute>
+    <LangVersion>5</LangVersion>
+    <CodePage>65001</CodePage>
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <Prefer32Bit>false</Prefer32Bit>
+    <StartupObject>AtriKeys.Program</StartupObject>
+    <Repo>$(MSBuildProjectDirectory)\..\..</Repo>
+    <Nocturne>$(Repo)\design\nocturne</Nocturne>
+    <ApplicationIcon>$(Nocturne)\windows\SAITRI.ico</ApplicationIcon>
+    <SdkDir>$(Repo)\artifacts\deps\webview2</SdkDir>
+    <TargetFrameworkRootPath>$(Repo)\artifacts\deps\net48\build\</TargetFrameworkRootPath>
+    <FrameworkPathOverride>$(TargetFrameworkRootPath).NETFramework\v4.8</FrameworkPathOverride>
+    <BaseIntermediateOutputPath>$(Repo)\artifacts\obj\</BaseIntermediateOutputPath>
+    <GeneratedDir>$(BaseIntermediateOutputPath)$(Configuration)\generated</GeneratedDir>
+    <OutputPath>$(Repo)\artifacts\bin\$(Configuration)\</OutputPath>
+    <ApplicationManifest>$(GeneratedDir)\app.manifest</ApplicationManifest>
+    <BuildKind Condition="'$(BuildKind)' == ''">Development</BuildKind>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)' == 'Debug'">
+    <DebugSymbols>true</DebugSymbols>
+    <DebugType>full</DebugType>
+    <DefineConstants>DEBUG;TRACE</DefineConstants>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <Optimize>true</Optimize>
+    <DefineConstants>TRACE</DefineConstants>
+    <DebugType>none</DebugType>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="System" />
+    <Reference Include="System.Core" />
+    <Reference Include="System.Drawing" />
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Xaml" />
+    <Reference Include="System.Xml" />
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.Web.Extensions" />
+    <Reference Include="PresentationCore" />
+    <Reference Include="PresentationFramework" />
+    <Reference Include="WindowsBase" />
+    <Reference Include="UIAutomationTypes" />
+    <Reference Include="UIAutomationProvider" />
+    <Reference Include="Microsoft.Web.WebView2.Core"><HintPath>$(SdkDir)\lib\net462\Microsoft.Web.WebView2.Core.dll</HintPath><Private>False</Private></Reference>
+    <Reference Include="Microsoft.Web.WebView2.Wpf"><HintPath>$(SdkDir)\lib\net462\Microsoft.Web.WebView2.Wpf.dll</HintPath><Private>False</Private></Reference>
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="*.cs" Exclude="SampleReveal.cs;*.local.cs" />
+    <Compile Include="$(GeneratedDir)\Version.g.cs"><Link>Generated\Version.g.cs</Link></Compile>
+    <None Include="app.manifest;SampleReveal.cs;$(ApplicationIcon)" />
+    <EmbeddedResource Include="$(Nocturne)\windows\SAITRI-tray.ico"><LogicalName>AtriKeys.nocturne.tray.ico</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="$(Nocturne)\brand\mark.svg;$(Nocturne)\brand\wordmark.svg;$(Nocturne)\brand\lockup-*.svg">
+      <LogicalName>AtriKeys.nocturne.%(Filename).svg</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="$(Nocturne)\icons\motion\*.svg">
+      <LogicalName>AtriKeys.nocturne.motion.%(Filename).svg</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="$(Nocturne)\states\Stationery.svg"><LogicalName>AtriKeys.nocturne.Stationery.svg</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="$(Nocturne)\packs\PackMotifs.svg"><LogicalName>AtriKeys.nocturne.PackMotifs.svg</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="$(Nocturne)\studies\StudyMarks.svg"><LogicalName>AtriKeys.nocturne.StudyMarks.svg</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="$(Nocturne)\lessons\Blossom.svg;$(Nocturne)\lessons\Moonbell.svg">
+      <LogicalName>AtriKeys.nocturne.%(Filename).svg</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="shortcuts.tsv"><LogicalName>AtriKeys.shortcuts.tsv</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="Photoshop.jsx"><LogicalName>AtriKeys.Photoshop.jsx</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="assets\brushes\sai-*.png;assets\brushes\sai-*.ink"><LogicalName>AtriKeys.brushes.%(Filename)%(Extension)</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="assets\brushes\trials.png"><LogicalName>AtriKeys.brushes.trials.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="assets\brushes\empty-chart.png"><LogicalName>AtriKeys.brushes.empty-chart.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="assets\brushes\hair.bmp"><LogicalName>AtriKeys.brushes.hair.bmp</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="assets\brushes\dry.bmp"><LogicalName>AtriKeys.brushes.dry.bmp</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="assets\brushes\flat.bmp"><LogicalName>AtriKeys.brushes.flat.bmp</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="assets\brushes\paper.bmp"><LogicalName>AtriKeys.brushes.paper.bmp</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="assets\brushes\glint.bmp"><LogicalName>AtriKeys.brushes.glint.bmp</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="assets\brushes\halftone.bmp"><LogicalName>AtriKeys.brushes.halftone.bmp</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="assets\brushes\fiber.bmp"><LogicalName>AtriKeys.brushes.fiber.bmp</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="assets\brushes\qs-*.bmp"><LogicalName>AtriKeys.brushes.%(Filename)%(Extension)</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="assets\pixi\index.html"><LogicalName>AtriKeys.pixi.index.html</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="assets\pixi\scene.js"><LogicalName>AtriKeys.pixi.scene.js</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="assets\pixi\pixi-legacy.min.js"><LogicalName>AtriKeys.pixi.pixi-legacy.min.js</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="$(SdkDir)\lib\net462\Microsoft.Web.WebView2.Core.dll"><LogicalName>AtriKeys.sdk.Microsoft.Web.WebView2.Core.dll</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="$(SdkDir)\lib\net462\Microsoft.Web.WebView2.Wpf.dll"><LogicalName>AtriKeys.sdk.Microsoft.Web.WebView2.Wpf.dll</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="$(SdkDir)\runtimes\win-x86\native\WebView2Loader.dll"><LogicalName>AtriKeys.sdk.x86.WebView2Loader.dll</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="$(SdkDir)\runtimes\win-x64\native\WebView2Loader.dll"><LogicalName>AtriKeys.sdk.x64.WebView2Loader.dll</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="$(SdkDir)\runtimes\win-arm64\native\WebView2Loader.dll"><LogicalName>AtriKeys.sdk.arm64.WebView2Loader.dll</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="assets\webview2\LICENSE-WebView2.txt"><LogicalName>AtriKeys.licenses.LICENSE-WebView2.txt</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="assets\webview2\NOTICE-WebView2.txt"><LogicalName>AtriKeys.licenses.NOTICE-WebView2.txt</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="assets\pixi\LICENSE-PixiJS.txt"><LogicalName>AtriKeys.licenses.LICENSE-PixiJS.txt</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="$(GeneratedDir)\0.ink"><LogicalName>AtriKeys.travel.0</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="$(GeneratedDir)\1.ink"><LogicalName>AtriKeys.travel.1</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="$(GeneratedDir)\2.ink"><LogicalName>AtriKeys.travel.2</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="$(GeneratedDir)\3.ink"><LogicalName>AtriKeys.travel.3</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="$(GeneratedDir)\4.ink"><LogicalName>AtriKeys.travel.4</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="$(GeneratedDir)\5.ink"><LogicalName>AtriKeys.travel.5</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="$(GeneratedDir)\6.ink"><LogicalName>AtriKeys.travel.6</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="$(GeneratedDir)\7.ink"><LogicalName>AtriKeys.travel.7</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="$(GeneratedDir)\8.ink"><LogicalName>AtriKeys.travel.8</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="$(GeneratedDir)\9.ink"><LogicalName>AtriKeys.travel.9</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="$(GeneratedDir)\10.ink"><LogicalName>AtriKeys.travel.10</LogicalName></EmbeddedResource>
+  </ItemGroup>
+  <Target Name="PrepareSaitri" BeforeTargets="PrepareForBuild;GetReferenceAssemblyPaths" Condition="'$(DesignTimeBuild)' != 'true'">
+    <Exec Command="powershell.exe -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File &quot;$(Repo)\tools\Prepare.ps1&quot; -Configuration $(Configuration) -BuildKind $(BuildKind)" />
+  </Target>
+  <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
+</Project>
