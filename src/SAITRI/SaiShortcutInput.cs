@@ -43,6 +43,26 @@ namespace AtriKeys
                 HasDrawingFocus() ? drawingWindow : IntPtr.Zero; }
         }
 
+        // A Photoshop frame can host several tabs. Remember the drawing
+        // surface as well as the foreground frame for the entire gesture.
+        internal IntPtr PickerCanvas
+        {
+            get
+            {
+                if(DrawingApps.IsSai)return ShortcutWindow;
+                return DrawingApps.IsPhotoshop && registered && photoshopCanvas!=IntPtr.Zero &&
+                    drawingWindow==GetForegroundWindow()&&HasDrawingFocus()?photoshopCanvas:IntPtr.Zero;
+            }
+        }
+        internal bool WatchingPainter { get {return drawingWindow!=IntPtr.Zero&&drawingWindow==GetForegroundWindow();} }
+        internal Func<bool> CheckPhotoshopCanvas(IntPtr canvas)
+        {
+            var root=drawingWindow;var thread=drawingThread;var process=drawingProcess;
+            return ()=>DrawingApps.IsPhotoshop && canvas!=IntPtr.Zero && root==GetForegroundWindow() &&
+                PhotoshopCanvas(root,thread,process)==canvas && GetAsyncKeyState(1)>=0 && GetAsyncKeyState(2)>=0 &&
+                GetAsyncKeyState(27)>=0;
+        }
+
         internal IntPtr ShortcutWindow
         {
             get
@@ -204,6 +224,7 @@ namespace AtriKeys
                 Available=registered;
             }
             else if (registered) registered=!RegisterKeyboard(Remove,IntPtr.Zero);
+            NotifyDrawingChanged();
         }
 
         internal void ProcessMessage(int msg, IntPtr wParam, IntPtr lParam)

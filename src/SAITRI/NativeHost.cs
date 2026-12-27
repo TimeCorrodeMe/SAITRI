@@ -18,7 +18,7 @@ namespace AtriKeys
         private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
         private const string StartupValue = "SAITRI";
         private const int HotkeyId = 1;
-        private const int BrushHotkeyId = 2;
+        private const int BrushHotkeyId = 2, PreviousBrushId = 3;
         private const int WmHotkey = 0x0312;
         private const int WmSettingChange = 0x001A;
         private const uint ControlAltNoRepeat = 0x4003;
@@ -40,7 +40,7 @@ namespace AtriKeys
         private SaiLiveKeys liveKeys;
         private BrushPicker brushPicker;
         private DispatcherTimer brushMonitor;
-        private bool brushRegistered;
+        private int brushChord,previousChord;
         private ShortcutUsage usage;
         private DispatcherTimer usageSaveTimer;
         private int panelChord;
@@ -103,7 +103,7 @@ namespace AtriKeys
                 usageSaveTimer.Interval = TimeSpan.FromSeconds(2);
                 usageSaveTimer.Tick += SavePendingUsage;
                 shortcutInput = new SaiShortcutInput(messageWindow.Handle,
-                    chord => chord == panelChord || (brushRegistered && chord == BrushPicker.Chord) ||
+                    chord => chord == panelChord || (chord!=0&&(chord==brushChord||chord==previousChord)) ||
                         (liveKeys != null && liveKeys.Claims(chord)) ?
                         null : usage.MatchChord(chord), RecordUsage);
                 liveKeys = new SaiLiveKeys(messageWindow.Handle, () => shortcutInput.ShortcutWindow,
@@ -114,6 +114,7 @@ namespace AtriKeys
                 brushMonitor.Tick += CheckBrushHotkey;
                 shortcutInput.DrawingChanged += UpdateBrushHotkey;
                 GuideData.CatalogChanged += UpdateBrushHotkey;
+                OrbitBook.Changed += UpdateBrushHotkey;
                 UpdateBrushHotkey();
                 if (!registered)
                     tray.ShowBalloonTip(5000, "SAITRI", PanelShortcut + " 不可用。双击托盘图标打开手册。", Forms.ToolTipIcon.Info);
@@ -123,31 +124,42 @@ namespace AtriKeys
 
         private void CheckBrushHotkey(object sender, EventArgs args) { UpdateBrushHotkey(); }
 
-        // Windows reserves this chord only for the lifetime of a focused SAI document.
-        // The focus event releases it immediately. The timer covers New / Close in
-        // the same SAI window, which don't always generate a focus event.
+        // Reserve the two actions only while an eligible canvas owns focus.
+        // A local manual entry or an active key plan takes precedence.
+        private bool RegisterBrushAction(int id,int desired,ref int current)
+        {
+            bool conflict=desired!=0&&(desired==panelChord||usage.MatchChord(desired)!=null||
+                liveKeys!=null&&liveKeys.Claims(desired));
+            if(current!=0&&(current!=desired||conflict))
+            {
+                UnregisterHotKey(messageWindow.Handle,id);
+                current=0;
+            }
+            if(desired==0||current==desired)return true;
+            if(conflict||!RegisterHotKey(messageWindow.Handle,id,0x4000|SaiLiveKeys.Modifiers(desired),
+                (uint)(desired&255)))return false;
+            current=desired;
+            if(DrawingApps.IsSai)ProfileSync.CheckOnDemand();
+            return true;
+        }
+
         private void UpdateBrushHotkey()
         {
-            if (disposed) return;
-            var drawing = DrawingApps.IsSai ? shortcutInput.DrawingWindow : IntPtr.Zero;
-            if (liveKeys != null) liveKeys.Update();
-            brushMonitor.IsEnabled = drawing != IntPtr.Zero;
-            bool active = BrushPicker.HasDocument(drawing);
-            bool conflict = active && usage.MatchChord(BrushPicker.Chord) != null;
-            if (!active || conflict)
-            {
-                brushPicker.Cancel();
-                if (brushRegistered) UnregisterHotKey(messageWindow.Handle, BrushHotkeyId);
-                brushRegistered = false;
-            }
-            else if (!brushRegistered)
-            {
-                brushRegistered = RegisterHotKey(messageWindow.Handle, BrushHotkeyId, ControlAltNoRepeat, 0x20);
-                conflict = !brushRegistered;
-                if (brushRegistered) ProfileSync.CheckOnDemand();
-            }
-            if (active && BrushPicker.SetConflict(conflict) && conflict)
-                tray.ShowBalloonTip(4500, "SAITRI · 快速选笔", BrushPicker.Shortcut, Forms.ToolTipIcon.Info);
+            if(disposed)return;
+            if(liveKeys!=null)liveKeys.Update();
+            brushMonitor.IsEnabled=shortcutInput.WatchingPainter;
+            bool active=shortcutInput.PickerCanvas!=IntPtr.Zero;
+            var settings=OrbitBook.Current;
+            if(!active)brushPicker.Cancel();
+            int open=active?settings.Open:0,back=active?settings.Previous:0;
+            if(previousChord!=0&&previousChord==open)RegisterBrushAction(PreviousBrushId,0,ref previousChord);
+            bool opens=RegisterBrushAction(BrushHotkeyId,open,ref brushChord);
+            bool returns=RegisterBrushAction(PreviousBrushId,back,ref previousChord);
+            if(!active)return;
+            if(opens&&open!=0)brushPicker.Prepare();
+            string issue=opens&&returns?null:ShortcutUsage.DisplayKeys(opens?back:open)+" 已占用，请在环形选笔中改键";
+            if(BrushPicker.SetConflict(issue)&&issue!=null)
+                tray.ShowBalloonTip(4500,"SAITRI · 环形选笔",issue,Forms.ToolTipIcon.Info);
         }
 
         private void RecordUsage(string chordId)
@@ -327,10 +339,14 @@ namespace AtriKeys
                 handled = true;
                 Toggle();
             }
-            if (message == WmHotkey && wParam.ToInt32() == BrushHotkeyId)
+            if(message==WmHotkey&&(wParam.ToInt32()==BrushHotkeyId||wParam.ToInt32()==PreviousBrushId))
             {
-                handled = true;
-                if (DrawingApps.IsSai && brushRegistered && !disposed) brushPicker.BeginPick();
+                handled=true;
+                bool back=wParam.ToInt32()==PreviousBrushId;
+                int chord=back?previousChord:brushChord;
+                int packed=unchecked((int)lParam.ToInt64());
+                if(!disposed&&chord!=0&&((packed>>16)&0xffff)==(chord&255)&&
+                    (packed&15)==SaiLiveKeys.Modifiers(chord))brushPicker.BeginPick(chord,back);
             }
             return IntPtr.Zero;
         }
@@ -376,6 +392,7 @@ namespace AtriKeys
             if (first)
             {
                 studio = new StudioWindow(usage, () => shortcutInput != null && shortcutInput.Available);
+                studio.UpdateRequested=ExitForUpdate;
                 studio.SetShortcutLabel(HotkeyLabel);
                 studio.QuickRequested += ShowPanel;
                 studio.HideRequested += HideStudio;
@@ -553,6 +570,16 @@ namespace AtriKeys
             });
         }
 
+        private bool ExitForUpdate(ReleaseInstall prepared)
+        {
+            if(Program.IsPreview||exitRequested||sessionEnding||disposed||SaiKeySync.Writing||studio.UpdatingLibrary)
+                return false;
+            Program.Update=prepared;
+            RequestExit();
+            if(!exitRequested)Program.Update=null;
+            return exitRequested;
+        }
+
         private void RequestExit()
         {
             if (exitRequested || disposed) return;
@@ -604,6 +631,7 @@ namespace AtriKeys
             window.RememberPosition();
             if (studio != null) studio.SaveView();
             sessionEnding = true;
+            Program.Update=null;
         }
 
         public void Dispose()
@@ -614,9 +642,11 @@ namespace AtriKeys
             {
                 shortcutInput.DrawingChanged -= UpdateBrushHotkey;
                 GuideData.CatalogChanged -= UpdateBrushHotkey;
+                OrbitBook.Changed -= UpdateBrushHotkey;
                 brushMonitor.Stop();
                 brushMonitor.Tick -= CheckBrushHotkey;
-                if (brushRegistered) UnregisterHotKey(messageWindow.Handle, BrushHotkeyId);
+                if(brushChord!=0)UnregisterHotKey(messageWindow.Handle,BrushHotkeyId);
+                if(previousChord!=0)UnregisterHotKey(messageWindow.Handle,PreviousBrushId);
                 brushPicker.Cancel();
                 brushPicker.Close();
             }
@@ -627,6 +657,8 @@ namespace AtriKeys
             window.DisposeMotion();
             if (studio != null)
             {
+                studio.EndUpdate();
+                studio.UpdateRequested=null;
                 studio.SaveView();
                 studio.QuickRequested -= ShowPanel;
                 studio.HideRequested -= HideStudio;

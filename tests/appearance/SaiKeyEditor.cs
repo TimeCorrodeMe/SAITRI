@@ -142,6 +142,13 @@ internal static class SaiKeyEditor
         File.WriteAllText("SAI2同步.ini","Folder=\nDismissed=1\nCommands=0\n");
     }
     static string Text() {return Field<TextBlock>(sheet,"message").Text;}
+    static void State(string expected)
+    {
+        Call(sheet,"Recheck");Arrange();
+        var indicator=Field<DockPanel>(sheet,"receiptPanel");
+        Check(indicator.Visibility==Visibility.Visible&&AutomationProperties.GetName(indicator)==expected,
+            "expected "+expected+" got "+AutomationProperties.GetName(indicator));
+    }
     static void DispatchChecks(Assembly assembly)
     {
         int registration=0,removed=0,count=0,sent=0,held=0;
@@ -160,9 +167,11 @@ internal static class SaiKeyEditor
         {
             var meta=new IntPtr(0x77 << 16);
             Check(registration==0 && !(bool)Call(router,"Claims",0x77),"no canvas, no reservation");
+            State("待画布启用");
             document=new IntPtr(1);
             Call(router,"Update");
             Check(registration>100 && (bool)Call(router,"Claims",0x77),"canvas registers exact key");
+            State("临时生效");
             Call(router,"Dispatch",registration,new IntPtr(0x76 << 16));
             Check(sent==0 && count==0,"stale chord ignored");
             Call(router,"Dispatch",registration,meta);
@@ -184,11 +193,14 @@ internal static class SaiKeyEditor
             document=new IntPtr(2);
             Call(router,"Update");
             Check(!(bool)Call(router,"Claims",0x77),"foreign registration was not replaced");
+            State("有冲突");Click("同步记录");
+            Click("筛选有冲突");Check(AutomationProperties.GetItemStatus(Button("筛选有冲突"))=="已选择","filter conflict");
+            Capture("keys-report");Click("返回键位");
             document=IntPtr.Zero;
             Call(router,"Update");
             available=true;
             document=new IntPtr(3);
-            Call(router,"Update");
+            Call(router,"Update");State("临时生效");
             Check(!(bool)Call(router,"Dispatch",previous,meta) && sent==1,"old activation not replayed in a new document");
             document=IntPtr.Zero;
             Call(router,"Dispatch",registration,meta);
@@ -298,6 +310,7 @@ internal static class SaiKeyEditor
         Capture("plans-return");
         Click("应用方案");
         Check(Read<int>(keys,"PendingCount")==0 && native('D','Q'),"switch back without native write");
+        OrbitLink();
         host=false;
         Click("键位方案");Click("查看方案 插画");Click("应用方案");
         Wait(()=>!Read<bool>(keys,"Writing"),"apply original");
@@ -320,6 +333,37 @@ internal static class SaiKeyEditor
         Call(studio,"ChooseTheme","dark");
         host=true;
         Choose(1);
+    }
+
+    static void OrbitLink()
+    {
+        Call(studio,"CloseSaiKeys");
+        Call(studio,"Navigate","orbit");Arrange();
+        var editor=Field<object>(studio,"orbitPage");
+        var book=Field<object>(editor,"book");
+        var library=Field<object>(editor,"draft");
+        var plan=((IList)Field<object>(library,"Plans"))[0];
+        plan.GetType().GetField("Keys",I).SetValue(plan,"插画");
+        Click("每页 6 支");
+        Click("录入上一支");
+        Call(editor,"Handle",Key.F6,ModifierKeys.Control|ModifierKeys.Shift);
+        Arrange();Click("保存并应用");
+        Visible(Button("确认切换"));
+        Check(Read<int>(keys,"PendingCount")==0,"review before changing key plan");
+        Capture("orbit-link");
+        Click("返回布局");
+        Check(Read<int>(keys,"PendingCount")==0,"back keeps native keys");
+        Click("保存并应用");Click("确认切换");
+        Check(Read<int>(keys,"PendingCount")==2&&File.ReadAllText(pen).Contains("vkc=I:68"),"linked change queued as one group");
+        var actual=Call(book,"CurrentPlan",fixture);
+        Check(Field<string>(actual,"Keys")=="插画"&&Field<int>(actual,"Count")==6,"linked work plan saved");
+        Call(keys,"CancelPlan");
+        Call(studio,"Navigate","catalog");Arrange();
+        Click("SAI2 键位");sheet=Field<object>(studio,"keySheet");
+        Choose(1);Record(Key.F6,ModifierKeys.Control|ModifierKeys.Shift);
+        Check(!Field<Button>(sheet,"accept").IsEnabled&&Text().Contains("上一支"),"picker chord is not reassigned");
+        Button("前往环形选笔");
+        Choose(2);
     }
 
     static void Run()
@@ -378,6 +422,7 @@ internal static class SaiKeyEditor
         Visible(Button("取消待同步"));
         Visible(Button("刷新配置"));
         Capture("keys-small");
+        State("待写入");
         Click("取消待同步");
         Check(Read<int>(keys,"PendingCount")==0 && (string)Call(usage,"MatchChord",(int)'Q')=="Q","cancel returns original");
         Record(Key.P);
@@ -386,6 +431,7 @@ internal static class SaiKeyEditor
         Wait(()=>Read<int>(keys,"PendingCount")==0 && !Read<bool>(keys,"Writing"),"automatic host exit write");
         Arrange(760,520);
         Check(File.ReadAllText(pen).Contains("vkc=I:80") && Text().Contains("已写入"),"applied and reread");
+        State("已生效");
         host=true;
         Record(Key.K);
         Click("同步到 SAI2");

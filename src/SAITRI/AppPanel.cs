@@ -79,6 +79,9 @@ namespace AtriKeys
                 catalogCategory=null;catalogSearch.Clear();
                 RebuildCatalogCategories();RenderCatalog(true,null);
             }
+            if(orbitPage!=null)orbitPage.Leave();
+            orbitPage=null;
+            sections["orbit"].View=null;
             sections["settings"].View=null;
             appearanceOptions.Clear();motionOptions.Clear();
             profileSection=null;quickBrush=null;panelKeys=null;

@@ -1,0 +1,158 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace AtriKeys
+{
+    internal sealed class OrbitBrush
+    {
+        internal string Id,Name,Group;
+        internal bool Favorite;
+        internal SaiTool Sai;
+        internal PsPreset Ps;
+        internal BrushStudy Example;
+        internal object Identity {get{return (object)Sai??(object)Ps??Example;}}
+    }
+
+    // The gallery and the floating palette share one confirmed Photoshop
+    // history. Never treat a position in the panel as a persistent brush ID.
+    internal sealed class PsOrbit
+    {
+        internal static PsOrbit Loaded;
+        internal readonly PsLibrary Library;
+        internal readonly Dictionary<string,PsCatalog.Tip> Tips;
+        internal readonly PsShelf Shelf;
+
+        internal PsOrbit(PsLibrary library,Dictionary<string,PsCatalog.Tip> tips,PsShelf shelf)
+        {
+            Library=library;Tips=tips;Shelf=shelf;
+            Shelf.Bind(library.Items);
+        }
+
+        internal static async Task<PsOrbit> ReadAsync(CancellationToken token)
+        {
+            var library=await PsBridge.ReadAsync(token);
+            var tips=await Task.Run(delegate{
+                var measured=PsBridge.Measured(library.Items,token);
+                return library.Items.Any(p=>!measured.Contains(p)&&!String.IsNullOrEmpty(p.SampleId))?
+                    PsCatalog.LoadTips(library.File):new Dictionary<string,PsCatalog.Tip>();
+            },token);
+            token.ThrowIfCancellationRequested();
+            return Loaded=new PsOrbit(library,tips,new PsShelf());
+        }
+    }
+
+    internal sealed class OrbitCatalog
+    {
+        internal readonly SaiProfile Profile;
+        internal readonly PsOrbit Photoshop;
+        internal readonly List<OrbitBrush> All;
+        internal readonly List<string> Groups;
+        internal readonly string Scope;
+        private readonly List<OrbitBrush> recent=new List<OrbitBrush>(), favorites=new List<OrbitBrush>();
+        private readonly Dictionary<string,OrbitBrush> lookup=new Dictionary<string,OrbitBrush>();
+
+        internal bool Demo {get{return Profile==null&&Photoshop==null;}}
+
+        // The editor can be explored before a painting application is linked.
+        // These are bundled studies only. They are never sent to the host.
+        internal OrbitCatalog()
+        {
+            Scope="preview";Groups=new List<string>();
+            All=new List<OrbitBrush>();
+            foreach(int i in new[]{14,15,22,16,19,20,23,17,13,18,21,24})
+            {
+                var study=BrushStudy.All[i];
+                var b=new OrbitBrush{Id="example:"+i,Name=study.Name,Group="角色插画",Example=study};
+                All.Add(b);lookup[b.Id]=b;
+            }
+        }
+
+        internal OrbitCatalog(SaiProfile profile)
+        {
+            Profile=profile;
+            Scope=profile.SettingsPath;
+            Groups=BrushShelf.Names(profile);
+            All=new List<OrbitBrush>(profile.Brushes.Count);
+            var byTool=new Dictionary<SaiTool,OrbitBrush>();
+            foreach(var tool in BrushShelf.Arranged(profile))
+            {
+                var b=new OrbitBrush{Id="s:"+tool.Id+":"+tool.TargetId+":"+tool.Kind,Name=tool.Name,
+                    Group=tool.Group,Sai=tool};
+                All.Add(b);lookup[b.Id]=b;byTool[tool]=b;
+            }
+            foreach(var tool in BrushShelf.Filter(profile,profile.Brushes,false,null))
+            {
+                var b=byTool[tool];b.Favorite=true;favorites.Add(b);
+            }
+            recent.AddRange(BrushShelf.Filter(profile,profile.Brushes,true,null).Select(tool=>byTool[tool]));
+        }
+
+        internal OrbitCatalog(PsOrbit ps)
+        {
+            Photoshop=ps;
+            Scope="photoshop";
+            All=new List<OrbitBrush>(ps.Library.Items.Count);
+            var byPreset=new Dictionary<PsPreset,OrbitBrush>();
+            foreach(var p in ps.Library.Items)
+            {
+                var b=new OrbitBrush{Id=ps.Shelf.Reference(p),Name=p.Name,Group=p.Group,Ps=p,Favorite=ps.Shelf.IsFavorite(p)};
+                if(b.Id!=null)lookup[b.Id]=b;
+                All.Add(b);byPreset[p]=b;
+            }
+            Groups=All.Select(b=>b.Group).Where(g=>!String.IsNullOrEmpty(g)).Distinct().ToList();
+            favorites.AddRange(ps.Shelf.Favorites.Select(p=>byPreset[p]));
+            recent.AddRange(ps.Shelf.Recent.Select(p=>byPreset[p]));
+        }
+
+        internal OrbitBrush Previous {get{return recent.Skip(1).FirstOrDefault();}}
+
+        internal OrbitBrush Resolve(string key)
+        {
+            OrbitBrush b;
+            return key!=null&&lookup.TryGetValue(key,out b)?b:null;
+        }
+
+        internal List<OrbitBrush> Order(OrbitPlan plan)
+        {
+            IEnumerable<OrbitBrush> source;
+            if(plan.Source=="favorite")source=favorites;
+            else if(plan.Source=="recent")source=recent;
+            else if(plan.Source.StartsWith("group:",StringComparison.Ordinal))
+            {
+                string group=plan.Source.Substring(6);
+                source=All.Where(b=>b.Group==group);
+            }
+            else if(plan.Source.StartsWith("set:",StringComparison.Ordinal))
+            {
+                string group=plan.Source.Substring(4);
+                if(Photoshop!=null||Demo)source=All.Where(b=>b.Group==group);
+                else
+                {
+                    var ids=All.ToDictionary(b=>b.Sai);
+                    source=BrushShelf.Filter(Profile,Profile.Brushes,false,group).Select(t=>ids[t]);
+                }
+            }
+            else source=favorites.Concat(recent).Concat(All);
+            var pinned=new HashSet<OrbitBrush>();
+            var order=new List<OrbitBrush>();
+            for(int i=0;i<plan.Count;i++)
+            {
+                var b=Resolve(plan.Pins[i]);
+                order.Add(b);
+                if(b!=null)pinned.Add(b);
+            }
+            int slot=0;
+            foreach(var b in source)
+            {
+                if(!pinned.Add(b))continue;
+                while(slot<plan.Count&&plan.Pins[slot]!=null)slot++;
+                if(slot<plan.Count)order[slot++]=b;
+                else order.Add(b);
+            }
+            return order;
+        }
+    }
+}

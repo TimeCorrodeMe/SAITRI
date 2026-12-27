@@ -26,7 +26,7 @@
             for(var j=layer.pathItems.length-1;j>=0;j--)svg+=convert(layer.pathItems[j],board.artboardRect);
             svg+='  </symbol>\n';
         }
-        var out=new File(doc.path+'/Workspace.svg');
+        var out=new File(doc.path+(doc.name==='SAITRI-Orbit.ai'?'/Orbit.svg':'/Workspace.svg'));
         out.encoding='UTF-8';out.lineFeed='Unix';
         if(!out.open('w'))throw Error(out.error);
         out.write(svg+'</svg>\n');out.close();

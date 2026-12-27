@@ -24,6 +24,10 @@ namespace AtriKeys
         private int nextId = 100;
         private volatile int generation;
         private bool sending;
+        // Keep the last successful canvas registration for the editor.
+        // Leaving the canvas releases the actual hotkeys immediately.
+        private static readonly HashSet<SaiKeyBinding> accepted = new HashSet<SaiKeyBinding>();
+        internal static bool WasRegistered(SaiKeyBinding item){return accepted.Contains(item)&&!issues.ContainsKey(item);}
         private static readonly Dictionary<SaiKeyBinding,string> issues = new Dictionary<SaiKeyBinding,string>();
 
         internal SaiLiveKeys(IntPtr receiver,Func<IntPtr> canvas,Action<int> count)
@@ -53,9 +57,11 @@ namespace AtriKeys
         {
             Release();
             requested.Clear();
+            accepted.ExceptWith(issues.Keys);
             issues.Clear();
             if (DrawingApps.IsSai && ProfileSync.Linked && !Program.IsPreview)
                 requested.AddRange(SaiKeySync.Active(ProfileSync.Current));
+            accepted.IntersectWith(requested);
             Update();
         }
 
@@ -79,6 +85,7 @@ namespace AtriKeys
                 if (register(nextId,binding.After))
                 {
                     registered[nextId] = binding;
+                    accepted.Add(binding);
                     issues.Remove(binding);
                 }
                 else issues[binding] = "上次在画布上注册失败，键位可能被其他程序占用。";
@@ -210,7 +217,7 @@ namespace AtriKeys
             GuideData.CatalogChanged -= Reload;
             Release();
             requested.Clear();
-            issues.Clear();
+            issues.Clear();accepted.Clear();
         }
 
         [StructLayout(LayoutKind.Sequential)] private struct Input { public uint Type; public Events Data; }

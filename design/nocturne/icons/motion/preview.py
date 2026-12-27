@@ -7,6 +7,7 @@ from xml.etree import ElementTree as ET
 ROOT = Path(__file__).resolve().parent
 GROUPS = {
     "画笔": {
+        "orbit": "环形选笔", "orbit-pin": "固定画笔", "orbit-turn": "旋转起点",
         "brush-return": "换回上一支画笔",
         "ink-case": "我的画笔", "ink-library": "内置笔刷",
         "pack-portrait": "角色插画", "pack-practice": "基础练习",
@@ -18,6 +19,7 @@ GROUPS = {
         "large-cards": "大卡片", "small-cards": "小卡片", "details": "查看详情",
     },
     "操作": {
+        "work-kit": "工作方案", "live-key": "临时生效", "release": "版本更新",
         "key-exchange": "交换键位", "scheme-keys": "键位方案",
         "scheme-paint": "插画方案", "scheme-line": "线稿方案", "scheme-color": "上色方案",
         "search": "搜索", "filter": "筛选", "more": "更多", "add": "新增",
@@ -47,7 +49,7 @@ GROUPS = {
 
 def load_icons():
     icons = {}
-    for name in ("Actions", "Navigation", "Tools"):
+    for name in ("Actions", "Navigation", "Tools", "Orbit"):
         for symbol in ET.parse(ROOT / (name + ".svg")).getroot():
             key = symbol.attrib["id"]
             if key in icons:

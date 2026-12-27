@@ -554,6 +554,7 @@ namespace AtriKeys
 
         private void ProfileChanged()
         {
+            if(currentPage=="orbit"&&orbitPage!=null&&DrawingApps.IsSai)orbitPage.Reload(false);
             RefreshSaiKeyButton();
             if (!DrawingApps.IsSai) return;
             includeCommandExamples = ProfileSync.KeepCommands;

@@ -238,7 +238,17 @@ namespace AtriKeys
 
             internal void Recheck()
             {
-                if (profile != null) Validate();
+                if(profile==null)return;
+                list.Receipts=SaiKeyReceipt.Read(profile);
+                building=true;
+                try
+                {
+                    list.Items.Refresh();
+                    if(list.SelectedItem!=selected&&selected!=null&&list.Items.Contains(selected))list.SelectedItem=selected;
+                }
+                finally{building=false;}
+                Validate();
+                if(section==2)RefreshSection();
             }
 
             private void ShowConnection()
@@ -361,6 +371,7 @@ namespace AtriKeys
             private void Rebuild()
             {
                 building = true;
+                list.Receipts=SaiKeyReceipt.Read(profile);
                 var previous = selected;
                 var all = SaiKeyTarget.List(profile).ToList();
                 keyboard.LoadKeys(all);
@@ -444,8 +455,9 @@ namespace AtriKeys
                 var results = targets.Where(t => {
                     if (query == "") return true;
                     var item = SaiKeySync.Find(t);
+                    var status=list.Receipt(item);
                     return GuideData.Normalize(t.Name + " " + t.Group + " " + t.Kind + " " + SaiKeyBinding.Label(t.Key) +
-                        (item == null ? "" : " " + SaiKeyBinding.Label(item.After) + (item.Pending ? " 待同步" : "")))
+                        (item == null ? "" : " " + SaiKeyBinding.Label(item.After) + (item.Pending ? " 待同步" : "") + (status==null?"":" "+status.Status)))
                         .Replace(" ","").Contains(query);
                 }).ToList();
                 list.ItemsSource = results;
@@ -498,7 +510,13 @@ namespace AtriKeys
                 var heading = Label(commandMode && target.Key == 0 ? "新建命令映射" : target.Name,18,Ink,FontWeights.SemiBold);
                 heading.TextTrimming = TextTrimming.CharacterEllipsis;
                 heading.ToolTip = heading.Text;
-                details.Children.Add(heading);
+                var titleRow=new DockPanel();
+                receiptPanel=new DockPanel{Margin=new Thickness(8,0,0,0),
+                    VerticalAlignment=VerticalAlignment.Center,Visibility=Visibility.Collapsed};
+                DockPanel.SetDock(receiptPanel,Dock.Right);
+                titleRow.Children.Add(receiptPanel);
+                titleRow.Children.Add(heading);
+                details.Children.Add(titleRow);
                 if (commandMode)
                 {
                     if (target.Key == 0)
@@ -638,7 +656,10 @@ namespace AtriKeys
                     message.Text = "已排队，退出 SAI2 后清除原键。";
                 if (unchanged && existing.Pending && existing.RestorePeers.Length > 0 && block == null)
                     message.Text = "退出 SAI2 后恢复原先共用的键位，其他工具保持不变。";
+                var receipt=list.Receipt(existing);
+                if(unchanged&&block==null&&receipt!=null&&!recording)message.Text=receipt.Detail;
                 ShowConflict(unchanged,failure,busy);
+                ShowReceipt(!busy&&!recording&&proposed>0&&block!=null&&proposed!=original,recording||proposed>=0&&!unchanged);
             }
 
             private void StartRecording(bool source)
@@ -754,6 +775,13 @@ namespace AtriKeys
             // from the actual target ID, not a potentially duplicated name.
             private sealed class KeyList : ListBox
             {
+                internal Dictionary<SaiKeyBinding,SaiKeyReceipt> Receipts=new Dictionary<SaiKeyBinding,SaiKeyReceipt>();
+                internal SaiKeyReceipt Receipt(SaiKeyBinding item)
+                {
+                    SaiKeyReceipt row;
+                    return item!=null&&Receipts.TryGetValue(item,out row)?row:null;
+                }
+
                 internal KeyList()
                 {
                     Background = Transparent;
@@ -805,11 +833,10 @@ namespace AtriKeys
                     var head = Label(name,13,Ink,FontWeights.Medium);
                     head.TextTrimming = TextTrimming.CharacterEllipsis;
                     info.Children.Add(head);
-                    string state = change == null ? target.Id == 0 && target.Key != 0 ? "核对原键" : target.Group :
-                        change.Pending ? (SaiKeySync.Failure(change.Id) == null ? "待同步" : "同步暂停") + " · " + target.Group :
-                        change.Mode == KeyMode.Live ? "画布映射 · " + SaiKeyBinding.Label(change.Before) :
-                        change.After == target.Key ? "已同步 · " + target.Group : "原键已变化";
-                    var detail = Label(state,11.5,change != null && change.Pending ? CatalogFill : Muted,FontWeights.Normal);
+                    var receipt=Receipt(change);
+                    string state=receipt==null?target.Id==0&&target.Key!=0?"核对原键":target.Group:
+                        receipt.Status+" · "+(change.Mode==KeyMode.Live?SaiKeyBinding.Label(change.Before):target.Group);
+                    var detail=Label(state,11.5,receipt==null?Muted:StatusInk(receipt.State),FontWeights.Normal);
                     detail.TextTrimming = TextTrimming.CharacterEllipsis;
                     info.Children.Add(detail);
                     box.Children.Add(info);

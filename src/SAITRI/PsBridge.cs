@@ -64,7 +64,7 @@ namespace AtriKeys
             finally {foreach(var p in all)p.Dispose();}
         }
         internal static bool Running {get{try{return PhotoshopId()!=0;}catch(Exception){return false;}}}
-        private static string Run(int pid,string script)
+        private static string Run(int pid,string script,Func<bool> focused=null)
         {
             if(pid<=0||pid!=PhotoshopId())throw new InvalidOperationException("请只打开一份 Photoshop 并刷新画笔。");
             object app=null;
@@ -72,6 +72,7 @@ namespace AtriKeys
             {
                 app=Marshal.GetActiveObject("Photoshop.Application");
                 if(pid!=PhotoshopId())throw new InvalidOperationException("Photoshop 已重启，请刷新。");
+                if(focused!=null&&!focused())throw new OperationCanceledException();
                 const BindingFlags flags=BindingFlags.Public|BindingFlags.Instance|BindingFlags.InvokeMethod|BindingFlags.OptionalParamBinding;
                 return Convert.ToString(app.GetType().InvokeMember("DoJavaScript",flags,null,app,new object[]{script}),CultureInfo.InvariantCulture);
             }
@@ -79,10 +80,10 @@ namespace AtriKeys
             catch(TargetInvocationException){throw new InvalidOperationException("Photoshop 正忙或脚本执行失败，请关闭弹窗后重试。");}
             finally {if(app!=null&&Marshal.IsComObject(app))Marshal.ReleaseComObject(app);}
         }
-        private static string Call(int pid,object args)
+        private static string Call(int pid,object args,Func<bool> focused=null)
         {
             var job=new JavaScriptSerializer().Serialize(args).Replace("\u2028","\\u2028").Replace("\u2029","\\u2029");
-            return Run(pid,Script.Value+"("+job+");");
+            return Run(pid,Script.Value+"("+job+");",focused);
         }
 
         // Invoked only after filtering the exact Win32 canvas and matching a
@@ -201,6 +202,13 @@ namespace AtriKeys
             library.Online=true;
             library.Message="点笔名选笔。实测在 Photoshop 临时文档中进行，使用模拟压力。";
         }
+        internal static bool IsCurrent(PsLibrary library)
+        {
+            Binding binding;
+            return library.Online&&library.Items!=null&&library.Items.Count>0&&
+                Bound.TryGetValue(library.Items[0],out binding)&&binding.Process==PhotoshopId();
+        }
+
         internal static Task<PsLibrary> ReadAsync(CancellationToken token)
         {
             return Task.Run(delegate {
@@ -224,7 +232,7 @@ namespace AtriKeys
             },token);
         }
 
-        private static string Perform(PsPreset p,string output,SampleRoute route=null)
+        private static string Perform(PsPreset p,string output,SampleRoute route=null,Func<bool> focused=null)
         {
             Binding binding;
             if(!Bound.TryGetValue(p,out binding))throw new InvalidOperationException("请刷新 Photoshop 画笔后再试。");
@@ -234,11 +242,27 @@ namespace AtriKeys
             string response=Call(binding.Process,new {op=output==null?"select":"render",output=output,
                 name=p.Name,index=p.Index,panel=binding.Panel,tool=p.Tool,sample=p.SampleId,
                 strokes=route==null?null:route.PhotoshopPoints(),
-                known=binding.Known,signature=binding.Signature,width=width,ink=colors[(p.Index-1)%colors.Length]});
+                known=binding.Known,signature=binding.Signature,width=width,ink=colors[(p.Index-1)%colors.Length]},focused);
             if(response.StartsWith("OK|",StringComparison.Ordinal))return null;
             if(response.StartsWith("ERROR|",StringComparison.Ordinal))return response.Substring(6);
             throw new InvalidOperationException(response.StartsWith("STOP|",StringComparison.Ordinal)?response.Substring(5):"Photoshop 未确认本次操作。");
         }
+        // Palette selections must never wait behind a batch render and fire
+        // much later over a different document, dialog or focused control.
+        internal static Task SelectOnCanvasAsync(PsPreset brush,Func<bool> focused)
+        {
+            return Task.Run(delegate{
+                if(!Gate.Wait(0))throw new InvalidOperationException("Photoshop 正忙，请稍后再试。");
+                try
+                {
+                    if(!focused())throw new OperationCanceledException();
+                    var error=Perform(brush,null,null,focused);
+                    if(error!=null)throw new InvalidOperationException(error);
+                }
+                finally{Gate.Release();}
+            });
+        }
+
         internal static Task SelectAsync(PsPreset brush,CancellationToken token)
         {
             return Task.Run(delegate{

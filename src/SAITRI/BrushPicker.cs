@@ -1,18 +1,14 @@
 using System;
-using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
-using System.Threading.Tasks;
+using System.Threading;
 using System.Windows;
-using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
-using System.Windows.Media.Animation;
-using System.Windows.Media.Imaging;
 using System.Windows.Threading;
-using Forms = System.Windows.Forms;
+using Forms=System.Windows.Forms;
 
 namespace AtriKeys
 {
@@ -20,116 +16,88 @@ namespace AtriKeys
     // gesture. No keyboard or mouse hook is needed to follow its release.
     internal sealed class BrushPicker : SaitriWindow
     {
-        internal const int Chord = (1 << 16) | (1 << 17) | 0x20;
-        private const int PageSize = 6;
-        private static bool occupied;
+        private const int ExtendedStyle=-20,PassThrough=0x20;
+        private static string conflict;
+        private static OrbitBook conflictBook;
+        private static int conflictOpen,conflictBack;
         internal static string Shortcut
         {
-            get { return occupied ? "Ctrl + Alt + 空格已占用，请在画笔管理中点选" : "Ctrl + Alt + 空格"; }
+            get
+            {
+                var book=OrbitBook.Current;
+                if(conflict!=null&&conflictBook==book&&conflictOpen==book.Open&&conflictBack==book.Previous)return conflict;
+                return book.Open==0?"已关闭":ShortcutUsage.DisplayKeys(book.Open);
+            }
         }
-        internal static bool SetConflict(bool value)
+        internal static bool SetConflict(string problem)
         {
-            if (occupied == value) return false;
-            occupied = value;
-            return true;
+            var book=OrbitBook.Current;
+            if(conflict==problem&&book==conflictBook&&conflictOpen==book.Open&&conflictBack==book.Previous)return false;
+            conflictBook=book;conflictOpen=book.Open;conflictBack=book.Previous;
+            conflict=problem;return true;
         }
 
         private readonly SaiShortcutInput input;
-        private readonly DispatcherTimer tick = new DispatcherTimer(DispatcherPriority.Input)
-            { Interval = TimeSpan.FromMilliseconds(12) };
-        private readonly DispatcherTimer dismiss = new DispatcherTimer(DispatcherPriority.Background)
-            { Interval = TimeSpan.FromSeconds(2.8) };
-        private readonly List<PickerTile> cards = new List<PickerTile>();
-        private readonly Grid slots = new Grid();
-        private readonly Grid panel = new Grid();
-        private readonly TextBlock pageNumber = Label("",12,Muted,FontWeights.Medium);
-        private readonly TextBlock status = Label("",12,Muted,FontWeights.Normal);
-        private readonly StackPanel paging = new StackPanel { Orientation = Orientation.Horizontal };
-        private readonly Border shell;
-        private readonly Button previous, next;
-        private IntPtr owner;
+        private readonly DispatcherTimer tick=new DispatcherTimer(DispatcherPriority.Input)
+            {Interval=TimeSpan.FromMilliseconds(12)};
+        private readonly DispatcherTimer dismiss=new DispatcherTimer(DispatcherPriority.Background);
+        private readonly OrbitWheel wheel=new OrbitWheel();
+        private readonly Viewbox scale;
+        private readonly Border banner;
+        private readonly TextBlock status;
         private System.Drawing.Point anchor;
-        private List<SaiTool> tools;
-        private SaiProfile profile;
-        private SaiTool pending;
-        private PickerTile selection;
-        private int page, releasedAt;
-        private volatile int generation;
-        private bool switching;
+        private IntPtr canvas;
+        private OrbitGesture gesture;
+        private int chord,started;
+        private OrbitCatalog catalog;
+        private bool switching,previous,reading,prepared,closed;
+        private CancellationTokenSource load;
 
-        internal BrushPicker(SaiShortcutInput source)
+        private readonly Func<int,bool> down;
+        private readonly Func<System.Drawing.Point> pointer;
+
+        internal BrushPicker(SaiShortcutInput source) : this(source,key=>GetAsyncKeyState(key)<0,()=>Forms.Cursor.Position) {}
+
+        internal BrushPicker(SaiShortcutInput source,Func<int,bool> held,Func<System.Drawing.Point> position)
         {
-            input = source;
-            Title = "SAITRI · 快速选笔";
-            WindowStyle = WindowStyle.None;
-            WindowStartupLocation = WindowStartupLocation.Manual;
-            ResizeMode = ResizeMode.NoResize;
-            ShowInTaskbar = ShowActivated = Focusable = false;
-            Topmost = AllowsTransparency = UseLayoutRounding = true;
-            Background = Brushes.Transparent;
-            FontFamily = GuideTypography.Display;
-            SourceInitialized += delegate {
-                var hwnd = new WindowInteropHelper(this).Handle;
-                const int extendedStyle = -20, noActivate = 0x08000000, toolWindow = 0x80;
-                SetWindowLong(hwnd,extendedStyle,GetWindowLong(hwnd,extendedStyle) | noActivate | toolWindow);
+            input=source;down=held;pointer=position;
+            Title="SAITRI · 环形选笔";
+            WindowStyle=WindowStyle.None;
+            WindowStartupLocation=WindowStartupLocation.Manual;
+            ResizeMode=ResizeMode.NoResize;
+            ShowInTaskbar=ShowActivated=Focusable=false;
+            Topmost=AllowsTransparency=true;
+            Background=Brushes.Transparent;
+            FontFamily=GuideTypography.Display;
+            SourceInitialized+=delegate{
+                var handle=new WindowInteropHelper(this).Handle;
+                const int noActivate=0x08000000,toolWindow=0x80;
+                SetWindowLong(handle,ExtendedStyle,GetWindowLong(handle,ExtendedStyle)|noActivate|toolWindow);
             };
-
-            shell = new Border { BorderBrush=OutlineBrush, BorderThickness=new Thickness(1),
-                Background=QuickSurface(), CornerRadius=new CornerRadius(9), Margin=new Thickness(7) };
-            Content = shell;
-            panel.Margin = new Thickness(11,0,11,0);
-            panel.RowDefinitions.Add(new RowDefinition { Height=new GridLength(40) });
-            panel.RowDefinitions.Add(new RowDefinition());
-            panel.RowDefinitions.Add(new RowDefinition { Height=new GridLength(36) });
-
-            var heading = new DockPanel { Margin=new Thickness(4,0,3,0) };
-            previous = PageArrow(-1);
-            next = PageArrow(1);
-            pageNumber.VerticalAlignment = VerticalAlignment.Center;
-            pageNumber.FontFamily = QuickKeyFont;
-            pageNumber.Margin = new Thickness(7,0,7,0);
-            paging.Children.Add(previous);
-            paging.Children.Add(pageNumber);
-            paging.Children.Add(next);
-            DockPanel.SetDock(paging,Dock.Right);
-            heading.Children.Add(paging);
-            heading.Children.Add(GuideIcons.Get("quick-picker",Accent,20));
-            var title = Label("快速选笔",16,Ink,FontWeights.Normal);
-            title.FontFamily = GuideTypography.Title;
-            title.VerticalAlignment = VerticalAlignment.Center;
-            title.Margin = new Thickness(7,0,0,0);
-            heading.Children.Add(title);
-            AddAt(panel,heading,0);
-            for (int i=0;i<3;i++) slots.ColumnDefinitions.Add(new ColumnDefinition());
-            slots.RowDefinitions.Add(new RowDefinition());
-            slots.RowDefinitions.Add(new RowDefinition { Height=new GridLength(16) });
-            slots.RowDefinitions.Add(new RowDefinition());
-            AddAt(panel,slots,1);
-            status.VerticalAlignment = VerticalAlignment.Center;
-            status.HorizontalAlignment = HorizontalAlignment.Center;
-            status.TextTrimming = TextTrimming.CharacterEllipsis;
-            AddAt(panel,new Border { Child=status, BorderBrush=Frame, BorderThickness=new Thickness(0,1,0,0),
-                Margin=new Thickness(4,3,4,0) },2);
-            PreviewMouseWheel += delegate(object sender,System.Windows.Input.MouseWheelEventArgs e) {
-                if (tick.IsEnabled && pending==null) Turn(e.Delta > 0 ? -1 : 1);
-                e.Handled = true;
-            };
-            tick.Tick += Track;
-            dismiss.Tick += delegate { Cancel(); };
+            scale=new Viewbox{Child=wheel,Stretch=Stretch.Uniform};
+            status=new TextBlock{Foreground=Ink,FontSize=13,TextWrapping=TextWrapping.Wrap,
+                VerticalAlignment=VerticalAlignment.Center,TextAlignment=TextAlignment.Center};
+            banner=new Border{Margin=new Thickness(5),Padding=new Thickness(14,6,14,6),Child=status,
+                Background=Surface,BorderBrush=OutlineBrush,BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(13)};
+            tick.Tick+=Track;
+            dismiss.Tick+=delegate{Cancel();};
+            Closed+=delegate{closed=true;};
         }
 
-        private Button PageArrow(int direction)
+        // Populate the hidden window's WPF template once the painter is idle.
+        // No gallery scan or host command is needed to warm the visual tree.
+        internal void Prepare()
         {
-            var arrow = MakeButton(direction<0?"上一页":"下一页",
-                GuideIcons.Get(direction<0?"chevron-left":"chevron-right",Muted,16),
-                Transparent,Hover,Transparent,30,27);
-            // Turn on pen-down, without taking keyboard focus from the canvas.
-            arrow.Focusable = arrow.IsTabStop = false;
-            arrow.ClickMode = ClickMode.Press;
-            arrow.Click += delegate {
-                if (tick.IsEnabled && pending==null) Turn(direction);
-            };
-            return arrow;
+            if(prepared||closed)return;
+            prepared=true;
+            Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle,new Action(delegate{
+                if(closed||tick.IsEnabled||IsVisible||Dispatcher.HasShutdownStarted)return;
+                Content=scale;
+                new WindowInteropHelper(this).EnsureHandle();
+                var bounds=new Size(OrbitLayout.Side,OrbitLayout.Side);
+                scale.Measure(bounds);scale.Arrange(new Rect(bounds));
+                scale.UpdateLayout();
+            }));
         }
 
         internal static bool HasDocument(IntPtr window)
@@ -154,247 +122,197 @@ namespace AtriKeys
             return ProfileSync.Candidates.Count==1 ? ProfileSync.Candidates[0] : null;
         }
 
-        private static bool Down(int key) { return GetAsyncKeyState(key)<0; }
+        private bool Down(int key) { return down(key); }
 
-        internal void BeginPick()
+        private int Modifiers()
         {
-            if (switching || tick.IsEnabled || !Down(0x20) || !Down(0x11) || !Down(0x12) ||
-                Down(0x01) || Down(0x02) || Down(0x1B)) return;
+            return (Down(0x11)?0x10000:0)|(Down(0x12)?0x20000:0)|(Down(0x10)?0x40000:0);
+        }
+
+        internal async void BeginPick(int trigger,bool back)
+        {
+            if(trigger==0||tick.IsEnabled||switching||Down(1)||Down(2)||Down(27)||Down(91)||Down(92))return;
+            if(!back&&(!Down(trigger&255)||Modifiers()!=(trigger&0x70000)))return;
             Cancel();
-            owner = input.DrawingWindow;
-            if (!HasDocument(owner)) return;
-            anchor = Forms.Cursor.Position;
-            profile = Library();
-            if (profile==null || ProfileSync.Busy)
+            canvas=input.PickerCanvas;
+            if(canvas==IntPtr.Zero)return;
+            anchor=pointer();
+            chord=trigger;previous=back;started=Environment.TickCount;
+            gesture=new OrbitGesture(chord);
+            tick.Start();
+            if(DrawingApps.IsSai)
             {
-                Notice(ProfileSync.Busy ? "正在读取画笔库，请稍后再试" : "请在画笔管理中选择当前 SAI2 画笔库");
+                var library=Library();
+                if(library==null||ProfileSync.Busy)
+                {
+                    Notice(ProfileSync.Busy?"正在读取画笔库，请稍后再试":"请在画笔管理中选择当前 SAI2 画笔库");
+                    return;
+                }
+                catalog=new OrbitCatalog(library);
+            }
+            else
+            {
+                var live=PsOrbit.Loaded;
+                if(live==null||!live.Library.Online||!PsBridge.IsCurrent(live.Library))
+                {
+                    reading=true;
+                    var job=load=new CancellationTokenSource();
+                    try
+                    {
+                        live=await PsOrbit.ReadAsync(job.Token);
+                        if(job!=load||job.IsCancellationRequested)return;
+                    }
+                    catch(OperationCanceledException){return;}
+                    catch(Exception)
+                    {
+                        if(job==load)Notice("未能读取 Photoshop 画笔。请在画笔管理中刷新。");
+                        return;
+                    }
+                    finally{if(load==job){load=null;reading=false;}job.Dispose();}
+                    if(canvas!=input.PickerCanvas||!back&&(!Down(trigger&255)||Modifiers()!=(trigger&0x70000)))
+                    {Cancel();return;}
+                }
+                if(!live.Library.Online){Notice(live.Library.Message);return;}
+                catalog=new OrbitCatalog(live);
+            }
+            if(back)
+            {
+                if(catalog.Previous==null)Notice("先选用两支画笔，再切回上一支。");
                 return;
             }
-            tools = BrushShelf.QuickList(profile);
-            if (tools.Count==0) { Notice("这个画笔库中没有普通图层画笔"); return; }
-            page = 0;
-            shell.Child = panel;
-            bool singleRow = tools.Count<=3;
-            slots.RowDefinitions[1].Height = new GridLength(singleRow?0:16);
-            slots.RowDefinitions[2].Height = singleRow ? new GridLength(0) : new GridLength(1,GridUnitType.Star);
-            Populate();
-            OpenAt(418,singleRow?189:302);
-            tick.Start();
+            var plan=OrbitBook.Current.CurrentPlan(catalog.Scope);
+            if(catalog.All.Count==0){Notice("没有可用的画笔，请刷新画笔库。");return;}
+            wheel.Bind(catalog,plan,false,true);
+            if(!wheel.HasBrushes){Notice("当前方案没有可用画笔，请在环形选笔中更换画笔集。");return;}
+            Open(true);
         }
 
-        private void OpenAt(double width, double height)
+        private void TransparentToMouse(bool pass)
         {
-            Width=width;
-            Height=height;
-            IntPtr hwnd=new WindowInteropHelper(this).EnsureHandle();
-            var area = Forms.Screen.FromPoint(anchor).WorkingArea;
-            double scale = NativeHost.MonitorScale(area,hwnd);
-            int w=(int)Math.Round(width*scale), h=(int)Math.Round(height*scale);
-            int x=Math.Max(area.Left,Math.Min(anchor.X-w/2,area.Right-w));
-            int y=Math.Max(area.Top,Math.Min(anchor.Y-h/2,area.Bottom-h));
+            var handle=new WindowInteropHelper(this).Handle;
+            if(handle==IntPtr.Zero)return;
+            int style=GetWindowLong(handle,ExtendedStyle);
+            SetWindowLong(handle,ExtendedStyle,pass?style|PassThrough:style&~PassThrough);
+        }
+
+        private void Open(bool ring)
+        {
+            Content=ring?(UIElement)scale:banner;
+            var hwnd=new WindowInteropHelper(this).EnsureHandle();
+            var area=Forms.Screen.FromPoint(anchor).WorkingArea;
+            double dpi=NativeHost.MonitorScale(area,hwnd);
+            var fit=OrbitLayout.Bounds(new Rect(area.X,area.Y,area.Width,area.Height),new Point(anchor.X,anchor.Y),dpi);
+            int w=ring?(int)fit.Width:Math.Min(area.Width,(int)Math.Round(340*dpi));
+            int h=ring?w:Math.Min(area.Height,(int)Math.Round(76*dpi));
+            int x=ring?(int)fit.X:Math.Max(area.Left,Math.Min(anchor.X-w/2,area.Right-w));
+            int y=ring?(int)fit.Y:Math.Max(area.Top,Math.Min(anchor.Y+12,area.Bottom-h));
+            Width=w/dpi;Height=h/dpi;
+            TransparentToMouse(!ring);
             NativeHost.MoveIfNeeded(hwnd,x,y,w,h);
-            Fade(shell,110,.28);
             Show();
             NativeHost.MoveIfNeeded(hwnd,x,y,w,h);
+            UpdateLayout();
         }
 
-        private static void Fade(UIElement content, int milliseconds, double start)
+        private int AtPointer()
         {
-            content.BeginAnimation(OpacityProperty, MotionEnabled ?
-                new DoubleAnimation(start,1,TimeSpan.FromMilliseconds(milliseconds)) {
-                    FillBehavior=FillBehavior.Stop, EasingFunction=new QuadraticEase { EasingMode=EasingMode.EaseOut } } : null);
-        }
-
-        private int Pages { get { return (tools.Count+PageSize-1)/PageSize; } }
-
-        private void Turn(int step)
-        {
-            if (Pages<=1) return;
-            page = (page+step+Pages)%Pages;
-            Populate();
-            PageCue(pageNumber,step);
-            Fade(slots,112,.79);
-        }
-
-        private void Populate()
-        {
-            generation++;
-            selection = null;
-            slots.Children.Clear();
-            cards.Clear();
-            paging.Visibility=Pages>1?Visibility.Visible:Visibility.Collapsed;
-            pageNumber.Text=QuickPageNumber(page+1,Pages);
-            var recent = new HashSet<SaiTool>(BrushShelf.Filter(profile,profile.Brushes,true,null));
-            foreach (var tool in tools.Skip(page*PageSize).Take(PageSize))
-            {
-                int index = cards.Count;
-                var card = Tile(tool,BrushShelf.IsFavorite(profile,tool),recent.Contains(tool));
-                cards.Add(card);
-                Grid.SetColumn(card,index%3);
-                AddAt(slots,card,index<3?0:2);
-            }
-            Help();
-        }
-
-        private void Help()
-        {
-            status.Foreground=Muted;
-            status.Text="移到画笔上松开" + (Pages>1?"    ·    滚轮翻页":"") + "    ·    Esc 取消";
-        }
-
-        private sealed class PickerTile : Border
-        {
-            internal SaiTool Tool;
-            internal TextBlock Caption;
-            internal Grid Corners;
-        }
-
-        private PickerTile Tile(SaiTool tool, bool favorite, bool recent)
-        {
-            var row = new DockPanel { Margin=new Thickness(4,4,4,0) };
-            var caption = new DockPanel { Height=24, Margin=new Thickness(1,1,1,0) };
-            if (favorite || recent)
-                caption.Children.Add(new Border { Margin=new Thickness(0,0,5,0),
-                    Child=GuideIcons.Get(favorite?"favorite-full":"clock",favorite?Accent:Muted,14) });
-            var name = Label(tool.Name,12.5,Ink,FontWeights.Medium);
-            name.VerticalAlignment=VerticalAlignment.Center;
-            name.TextTrimming=TextTrimming.CharacterEllipsis;
-            caption.Children.Add(name);
-            DockPanel.SetDock(caption,Dock.Bottom);
-            row.Children.Add(caption);
-            var image = new Image { Stretch=Stretch.Uniform };
-            RenderOptions.SetBitmapScalingMode(image,BitmapScalingMode.HighQuality);
-            var paper = new Border { Background=Brushes.White, Child=image, Opacity=0 };
-            paper.SizeChanged += delegate { paper.Clip=new RectangleGeometry(new Rect(paper.RenderSize),3,3); };
-            row.Children.Add(paper);
-
-            var corners = new Grid { IsHitTestVisible=false, Opacity=0 };
-            corners.Children.Add(new Border { Width=11, Height=11, BorderBrush=Accent,
-                BorderThickness=new Thickness(2,2,0,0), HorizontalAlignment=HorizontalAlignment.Left,
-                VerticalAlignment=VerticalAlignment.Top });
-            corners.Children.Add(new Border { Width=11, Height=11, BorderBrush=Accent,
-                BorderThickness=new Thickness(0,0,2,2), HorizontalAlignment=HorizontalAlignment.Right,
-                VerticalAlignment=VerticalAlignment.Bottom });
-            var body = new Grid();
-            body.Children.Add(row);
-            body.Children.Add(corners);
-            var card = new PickerTile { Child=body, Tool=tool, Caption=name, Corners=corners,
-                Background=Subtle, CornerRadius=new CornerRadius(4), Margin=new Thickness(3),
-                Cursor=System.Windows.Input.Cursors.Hand };
-            AutomationProperties.SetName(card,(favorite?"收藏 · ":recent?"最近 · ":"")+tool.Name);
-            LoadThumbnail(paper,profile,tool,generation);
-            return card;
-        }
-
-        private async void LoadThumbnail(Border paper,SaiProfile library,SaiTool tool,int version)
-        {
-            int measured = -1;
-            try
-            {
-                BitmapSource sample = await Task.Run(delegate {
-                    if (generation!=version) return null;
-                    var source=UserSwatch.Read(library,tool,true);
-                    if (source!=null) return source;
-                    measured=MeasuredBrush.Match(library,tool);
-                    return measured<0 && generation==version ? ParametricStroke.Render(library,tool) : null;
-                });
-                if (version!=generation) return;
-                var image = (Image)paper.Child;
-                image.Source=measured>=0 ? BrushStudy.All[measured].Sample : sample;
-                if (image.Source==null) return;
-                paper.Opacity=1;
-                Fade(paper,100,.48);
-            }
-            catch (Exception ex) { if (!UserSwatch.ImageError(ex)) throw; }
-        }
-
-        private void Highlight(PickerTile card)
-        {
-            if (selection==card) return;
-            if (selection!=null)
-            {
-                Tint(selection,Border.BackgroundProperty,Subtle,110);
-                Tint(selection.Caption,TextBlock.ForegroundProperty,Ink,110);
-                FadeTo(selection.Corners,0,90);
-            }
-            selection=card;
-            if (card==null) { Help(); return; }
-            Tint(card,Border.BackgroundProperty,AccentSoft,95);
-            Tint(card.Caption,TextBlock.ForegroundProperty,Accent,95);
-            FadeTo(card.Corners,1,85);
-            var tool=card.Tool;
-            status.Foreground=Accent;
-            status.Text=tool.Name+"  ·  "+tool.Group+"    /    松开选用";
-        }
-
-        private PickerTile AtPointer()
-        {
-            var position=Forms.Cursor.Position;
-            Point local=PointFromScreen(new Point(position.X,position.Y));
-            Point start=PointFromScreen(new Point(anchor.X,anchor.Y));
-            if ((local-start).Length<12) return null;
-            Point point=TranslatePoint(local,slots);
-            foreach (var card in cards)
-            {
-                // Use the layout slot, independent of the hover animation.
-                Rect box=System.Windows.Controls.Primitives.LayoutInformation.GetLayoutSlot(card);
-                if (box.Width<=6 || box.Height<=6) continue;
-                box.Inflate(-3,-3);
-                if (box.Contains(point)) return card;
-            }
-            return null;
+            var p=pointer();
+            return wheel.Hit(wheel.PointFromScreen(new Point(p.X,p.Y)),wheel.PointFromScreen(new Point(anchor.X,anchor.Y)));
         }
 
         private async void Track(object sender,EventArgs args)
         {
-            if (owner!=input.DrawingWindow || Down(0x1B) || Down(0x02)) { Cancel(); return; }
-            if (pending==null)
+            bool invalid=canvas==IntPtr.Zero||canvas!=input.PickerCanvas||Down(27)||Down(2)||Down(91)||Down(92);
+            if(invalid){Cancel();return;}
+            bool held=Down(chord&255);
+            int mods=Modifiers(),now=Environment.TickCount;
+            if(reading)
             {
-                Highlight(AtPointer());
-                if (Down(0x20) && Down(0x11) && Down(0x12)) return;
-                if (selection==null) { Cancel(); return; }
-                pending=selection.Tool;
-                releasedAt=Environment.TickCount;
-            }
-            // Freeze the choice at first release. Never send a modified click to SAI.
-            if (Down(0x20) || Down(0x11) || Down(0x12) || Down(0x01))
-            {
-                int elapsed=unchecked(Environment.TickCount-releasedAt);
-                if (elapsed>160) status.Text="松开 Ctrl、Alt 和空格以选用    ·    Esc 取消";
-                if (elapsed>3000) Cancel();
+                if(!previous&&(!held||mods!=(chord&0x70000))||Down(1)||unchecked(now-started)>3500){Cancel();return;}
+                if(!IsVisible&&unchecked(now-started)>180){status.Text="正在读取 Photoshop 画笔…";Open(false);}
                 return;
             }
-            var choice=pending;
-            var target=owner;
-            var source=profile;
-            Cancel();
-            if (!HasDocument(target) || source!=Library() || ProfileSync.Busy) return;
+            if(catalog==null)return;
+            var entry=catalog;
+            var root=canvas;
+            OrbitBrush choice;
+            if(previous)
+            {
+                if(Down(1)||(mods&~chord)!=0||unchecked(now-started)>3000){Cancel();return;}
+                if(held||mods!=0)return;
+                choice=entry.Previous;
+            }
+            else
+            {
+                if(Down(1))
+                {
+                    if(!wheel.Navigating)Cancel();
+                    return;
+                }
+                if(gesture.Locked<0)wheel.Indicate(AtPointer());
+                var action=gesture.Step(wheel.Selected,true,held,mods,false,now);
+                if(action==OrbitGesture.Result.Cancel){Finish();return;}
+                if(action==OrbitGesture.Result.Hold)
+                {
+                    if(gesture.Locked>=0)wheel.Confirm("松开全部按键");
+                    return;
+                }
+                choice=wheel.Item(gesture.Locked);
+            }
+            Finish();
+            if(choice==null||root!=input.PickerCanvas)return;
             switching=true;
             try
             {
-                string failure=await BrushSwitch.UseAsync(source,choice);
-                if (!String.IsNullOrEmpty(failure) && input.DrawingWindow==target) Notice(failure);
+                string problem=null;
+                if(entry.Photoshop==null)
+                {
+                    if(entry.Profile!=Library()||ProfileSync.Busy)return;
+                    problem=await BrushSwitch.UseAsync(entry.Profile,choice.Sai,()=>
+                        DrawingApps.IsSai&&root==input.PickerCanvas&&!Down(1)&&!Down(2)&&!Down(27));
+                }
+                else
+                {
+                    if(PsOrbit.Loaded!=entry.Photoshop)return;
+                    await PsBridge.SelectOnCanvasAsync(choice.Ps,input.CheckPhotoshopCanvas(root));
+                    if(!entry.Photoshop.Shelf.Record(choice.Ps))problem=entry.Photoshop.Shelf.Error;
+                }
+                if(!String.IsNullOrEmpty(problem)&&root==input.PickerCanvas)Notice(problem);
             }
-            finally { switching=false; }
+            catch(OperationCanceledException){}
+            catch(Exception ex)
+            {
+                if(entry.Photoshop!=null&&PsOrbit.Loaded==entry.Photoshop)PsOrbit.Loaded=null;
+                if(root==input.PickerCanvas)Notice(ex is InvalidOperationException?ex.Message:"画笔切换失败，请刷新画笔库。");
+            }
+            finally{switching=false;}
         }
 
-        private void Notice(string message)
+        private void Notice(string text)
         {
-            shell.Child=new TextBlock { Text=message,Foreground=Ink,FontSize=13,
-                TextWrapping=TextWrapping.Wrap,Margin=new Thickness(15,6,15,6),
-                VerticalAlignment=VerticalAlignment.Center,TextAlignment=TextAlignment.Center };
-            OpenAt(352,92);
-            dismiss.Start();
+            Cancel();status.Text=text;
+            Open(false);
+            OrbitArt.Fade(banner,.2,1,120);
+            dismiss.Interval=TimeSpan.FromMilliseconds(2500);dismiss.Start();
+        }
+
+        private void Finish()
+        {
+            tick.Stop();
+            catalog=null;
+            if(!MotionEnabled||!IsVisible||Content!=scale){Cancel();return;}
+            TransparentToMouse(true);
+            wheel.Fold();
+            dismiss.Interval=TimeSpan.FromMilliseconds(104);dismiss.Start();
         }
 
         internal void Cancel()
         {
-            tick.Stop();
-            dismiss.Stop();
-            generation++;
-            pending=null;
-            selection=null;
-            if (IsVisible) Hide();
+            tick.Stop();dismiss.Stop();
+            if(load!=null){load.Cancel();load=null;}
+            reading=false;catalog=null;gesture=null;canvas=IntPtr.Zero;
+            if(IsVisible)Hide();
+            wheel.Release();
         }
 
         [DllImport("user32.dll",CharSet=CharSet.Unicode)] private static extern int GetWindowText(IntPtr window,StringBuilder title,int length);

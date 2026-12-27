@@ -23,6 +23,7 @@ namespace AtriKeys
         private int originalGroup = -1, groupIndex = -1, previousTool = -1, activeTool = -1;
         private int previousOffset;
         private int columnCount, cellWidth, cellHeight, gridWidth, gridHeight, offset;
+        private int verticalEdge, horizontalEdge;
         private bool disposed, switched;
         private Func<bool> shortcutActive;
         private string windowTitle;
@@ -200,13 +201,30 @@ namespace AtriKeys
                 Enumerable.Range(0,grid.Height).All(row => grid.GetPixel(col,row) == edge)).ToArray();
             var rows = Enumerable.Range(0,grid.Height).Where(row =>
                 Enumerable.Range(0,grid.Width).All(col => grid.GetPixel(col,row) == edge)).ToArray();
-            if (columns.Length < 2 || rows.Length < 2 || columns[0] != 0 || rows[0] != 0) return false;
-            columnCount = columns.Length-1;
-            cellWidth = columns[1];
-            cellHeight = rows[1];
-            return cellWidth >= 24 && cellHeight >= 20 && columns.Last() == grid.Width-1 &&
-                columns.Select((value,index) => index*cellWidth == value).All(value => value) &&
-                rows.Select((value,index) => index*cellHeight == value).All(value => value);
+            int rowCount;
+            return ReadDividers(columns,gridWidth,true,out cellWidth,out verticalEdge,out columnCount) &&
+                ReadDividers(rows,gridHeight,false,out cellHeight,out horizontalEdge,out rowCount) &&
+                cellWidth>=24 && cellHeight>=20;
+        }
+
+        // At higher DPI a divider spans multiple pixels. The last column
+        // also absorbs the spare pixels after dividing the available width.
+        // Validate the full sequence before using the pitch for hit testing.
+        private static bool ReadDividers(int[] pixels,int extent,bool across,out int pitch,out int thickness,out int count)
+        {
+            pitch=thickness=count=0;
+            if(pixels.Length<2 || pixels[0]!=0 || across && pixels.Last()!=extent-1)return false;
+            int band=0;
+            for(int i=1;i<pixels.Length;i++)
+            {
+                if(pixels[i]==pixels[i-1]+1)continue;
+                if(count==0){pitch=pixels[i];thickness=i;}
+                if(i-band!=thickness || pixels[i]!=(count+1)*pitch)return false;
+                count++;band=i;
+            }
+            int last=pixels.Length-band;
+            return count>0 && thickness<=pitch/4 && last>=thickness &&
+                last<=thickness+(across?count-1:0);
         }
 
         private bool IdentifyScroll(Bitmap grid)
@@ -248,8 +266,8 @@ namespace AtriKeys
             int match = -1;
             foreach (var tool in profile.Groups[groupIndex].Tools)
             {
-                int left = tool.GridIndex%columnCount*cellWidth+1;
-                int top = tool.GridIndex/columnCount*cellHeight-offset+1;
+                int left = tool.GridIndex%columnCount*cellWidth+verticalEdge;
+                int top = tool.GridIndex/columnCount*cellHeight-offset+horizontalEdge;
                 int line = Math.Max(0,top+2);
                 if (line+4 >= Math.Min(top+cellHeight-2,gridHeight)) continue;
                 if (!Outline(grid.GetPixel(left,line)) || !Outline(grid.GetPixel(left,line+4))) continue;
@@ -339,8 +357,9 @@ namespace AtriKeys
             }
         }
 
-        internal bool Select(SaiTool tool)
+        internal bool Select(SaiTool tool,Func<bool> active=null)
         {
+            shortcutActive=active;
             Error = null;
             if (!Ready || tool == null || !tool.IsBrush || !profile.Brushes.Contains(tool))
                 return Fail("请选择当前画笔库中的画笔。");

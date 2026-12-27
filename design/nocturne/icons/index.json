@@ -5,6 +5,36 @@
   ],
   "icons": [
     {
+      "id": "orbit",
+      "label": "环形选笔",
+      "group": "brushes"
+    },
+    {
+      "id": "orbit-pin",
+      "label": "固定画笔",
+      "group": "brushes"
+    },
+    {
+      "id": "orbit-turn",
+      "label": "旋转起点",
+      "group": "brushes"
+    },
+    {
+      "id": "work-kit",
+      "label": "工作方案",
+      "group": "actions"
+    },
+    {
+      "id": "live-key",
+      "label": "临时生效",
+      "group": "actions"
+    },
+    {
+      "id": "release",
+      "label": "版本更新",
+      "group": "actions"
+    },
+    {
       "id": "brush-return",
       "label": "换回上一支画笔",
       "group": "brushes"

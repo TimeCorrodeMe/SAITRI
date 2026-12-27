@@ -98,7 +98,7 @@ namespace AtriKeys
             AttachProfileUi();
             PreviewMouseWheel += ScrollStudio;
             PreviewMouseDown += delegate { StopScroll(); };
-            Deactivated += delegate { EndCardTrial(); if (keySheet != null) keySheet.EndRecording(); };
+            Deactivated += delegate { if(orbitPage!=null)orbitPage.StopRecording(); EndCardTrial(); if (keySheet != null) keySheet.EndRecording(); };
             PreviewKeyDown += delegate { StopScroll(); };
             IsVisibleChanged += delegate { if(!IsVisible){StopScroll(); EndGlide(); RemoveDeparture(); EndThemeWave();} };
             PreviewKeyDown += StudioKeys;
@@ -122,7 +122,7 @@ namespace AtriKeys
                 if (CatalogEditing) FocusCatalogEditor();
                 if (keySheet != null) keySheet.Recheck();
             };
-            Closed += delegate { heartbeat.Stop(); };
+            Closed += delegate { heartbeat.Stop();foreach(var page in orbitEditors.Values)page.Leave(); };
         }
 
         // Preserve the normal window dimensions while a high-DPI monitor cannot
@@ -211,6 +211,7 @@ namespace AtriKeys
             nav.Children.Add(tabs);
             RegisterPage(tabs, "brushes", "画笔管理", "brush", BuildBrushGallery, HandleBrushKeys, RefreshBrushManager);
             RegisterPage(tabs, "psbrushes", "画笔管理", "brush", BuildPsGallery, HandlePsKeys, null);
+            RegisterPage(tabs, "orbit", "环形选笔", "orbit", BuildOrbitPage, HandleOrbitKey, null);
             RegisterPage(tabs, "workflow", "绘画流程", "book", BuildWorkflow, HandleWorkflowKey, RefreshWorkflow);
             RegisterPage(tabs, "lab", "画笔编辑器", "manage", BuildLab, HandleLabKey, null);
             RegisterPage(tabs, "materials", "素材库", "layers", BuildMaterialLibrary, HandleLibraryKey, null);
@@ -235,7 +236,7 @@ namespace AtriKeys
             vignette.Children.Add(new Viewbox { Child = art, Stretch = Stretch.UniformToFill, Width = 218,
                 Height = 183, VerticalAlignment = VerticalAlignment.Bottom });
             sideBar.SizeChanged += delegate {
-                double room = sideBar.ActualHeight - 546;
+                double room = sideBar.ActualHeight - 586;
                 vignette.Height = room < 60 ? 0 : Math.Min(183, room);
             };
             bottom.Children.Add(vignette);
@@ -407,6 +408,7 @@ namespace AtriKeys
             if (!sections.TryGetValue(page, out selected)) return;
             if (currentPage == page) return;
             if(page!="materials"){pendingMaterial=null;materialRequest++;}
+            if(orbitPage!=null&&currentPage=="orbit")orbitPage.Leave();
             StopScroll();
             brushStatus.Visibility=Visibility.Collapsed;
             if(batchStop!=null)batchStop.Cancel();
@@ -415,6 +417,7 @@ namespace AtriKeys
             if (animate) EndThemeWave();
             currentPage = page;
             if(page=="settings"&&quickBrush!=null)quickBrush.Text=BrushPicker.Shortcut;
+            if(page=="orbit")orbitPage.Reload(false);
             if (page != "settings") preferences.LastPage = page;
             foreach (var pair in sections)
             {
@@ -559,15 +562,18 @@ namespace AtriKeys
             if (!Program.IsPreview) panelKeys.ToolTip = "反引号位于主键盘数字 1 左侧";
             SettingsLine(keys, Program.IsPreview ? "呼出速查窗" : "呼出或收起速查窗", panelKeys);
             quickBrush=Label(BrushPicker.Shortcut,13,Muted,FontWeights.Normal);
-            quickBrush.ToolTip="在 SAI2 画布按住组合键，将笔移向画笔后松开。原地松开或按 Esc 取消。";
-            if(DrawingApps.IsSai && !Program.IsPreview)SettingsLine(keys,"快速选笔 · SAI2 画布",quickBrush);
+            quickBrush.ToolTip="在画布按住组合键，移向画笔后松开。点这里设置选笔环和上一支的快捷键。";
+            var editRing=MakeButton("设置环形选笔",quickBrush,AccentSoft,Hover,Transparent,double.NaN,31);
+            editRing.Padding=new Thickness(12,0,12,0);
+            editRing.Click+=delegate{Navigate("orbit");};
+            SettingsLine(keys,"环形选笔",editRing);
             SettingsLine(keys,"保存本地画笔",Label("Ctrl + S",13,Muted,FontWeights.Normal));
             SettingsLine(keys, "速查窗翻页", Label("Alt + 反引号  /  Alt + 1", 13, Muted, FontWeights.Normal));
             SettingsLine(keys, "搜索快捷键", Label("Ctrl + F", 13, Muted, FontWeights.Normal));
             SettingsLine(keys, "保存编辑", Label("Ctrl + Enter", 13, Muted, FontWeights.Normal));
             SettingsLine(keys, "返回或收起", Label("Esc", 13, Muted, FontWeights.Normal));
             var about = SettingsSection(settings, "关于");
-            SettingsLine(about, "SAITRI", Label(typeof(StudioWindow).Assembly.GetName().Version.ToString(3),13,Muted,FontWeights.Normal));
+            AddUpdatePanel(about);
             var info = Label("每款软件的手册和本地画笔分开保存。个人运笔可跨软件使用。", 12.5, Muted, FontWeights.Normal);
             info.Margin = new Thickness(1, 13, 1, 0);
             info.TextWrapping = TextWrapping.Wrap;
@@ -613,6 +619,7 @@ namespace AtriKeys
         internal void UpdateThemeHint()
         {
             string state=IsDark?"深色":"浅色";
+            if(currentPage=="orbit"&&orbitPage!=null)orbitPage.Palette();
             if(AutomationProperties.GetItemStatus(themeButton)==state)return;
             var glyph=GuideIcons.Get(IsDark?"daylight":"theme",IsDark?pollen:Accent,19);
             glyph.RenderTransformOrigin=new Point(.5,.5);

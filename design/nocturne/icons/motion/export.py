@@ -70,10 +70,11 @@ def export(folder):
     labels = {name: label for group in GROUPS.values() for name, label in group.items()}
     with ZipFile(folder / "SAITRI-Nocturne-Icons.zip", "w", ZIP_DEFLATED) as kit:
         kit.write(folder / "Index.html", "Index.html")
-        for file in ("Actions.svg","Navigation.svg","Tools.svg","preview.py","export.py","README.md"):
+        for file in ("Orbit.svg","Actions.svg","Navigation.svg","Tools.svg","preview.py","export.py","README.md"):
             kit.write(ROOT / file, "source/" + file)
         for file in ("Build.jsx", "Export.jsx"):
             kit.write(ROOT / "workspace" / file, "source/workspace/" + file)
+        kit.write(ROOT / "orbit" / "Build.jsx", "source/orbit/Build.jsx")
         for size in (16, 24):
             for key, markup in icons.items():
                 for kind in ("still", "motion"):

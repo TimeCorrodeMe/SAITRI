@@ -88,6 +88,12 @@ namespace AtriKeys
 
         internal static string CheckPlan(SaiKeyPlan plan)
         {
+            var keys=OrbitBook.For(false);
+            return CheckForLayout(plan,keys.Open,keys.Previous);
+        }
+
+        internal static string CheckForLayout(SaiKeyPlan plan,int open,int previous)
+        {
             string issue = Unavailable();
             if (issue != null) return issue;
             if (plan == null) return "未找到可应用的键位。";
@@ -97,6 +103,8 @@ namespace AtriKeys
             foreach (var change in plan.Moves.Concat(plan.Live))
             {
                 if (change.After == 0) continue;
+                string reserved=OrbitBook.KeyConflict(change.After,open,previous);
+                if(reserved!=null)return reserved;
                 var owner = manual[change.After].FirstOrDefault(e => e.Title != change.Name);
                 if (owner != null) return "手册中「" + owner.Title + "」已使用 " + SaiKeyBinding.Label(change.After) + "。";
             }

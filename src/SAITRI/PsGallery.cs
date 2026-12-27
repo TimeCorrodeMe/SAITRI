@@ -910,7 +910,9 @@ namespace AtriKeys
                 psThumbs.Clear();psFull.Clear();
                 psVisible.Clear();psPrevious.Clear();
                 psAll=list;psMeasured=images.Item1;psTips=images.Item2;
-                psShelf.Bind(list);RefreshPsShelf();
+                psShelf=new PsShelf();
+                PsOrbit.Loaded=new PsOrbit(library,psTips,psShelf);
+                RefreshPsShelf();
                 psErrors.Clear();
                 if(psGroup!=null&&!psAll.Any(p=>PsGroupName(p)==psGroup))psGroup=null;
                 if(!String.IsNullOrEmpty(psShelf.Error))PsTell(psShelf.Error,true);

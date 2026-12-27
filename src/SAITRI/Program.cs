@@ -1,5 +1,7 @@
 using System;
 using System.Reflection;
+using System.Diagnostics;
+using System.IO;
 using System.Runtime.Versioning;
 using System.Windows;
 
@@ -13,6 +15,7 @@ namespace AtriKeys
     internal static class Program
     {
         internal static bool IsPreview { get; private set; }
+        internal static ReleaseInstall Update;
 
         [STAThread]
         private static void Main(string[] args)
@@ -21,6 +24,7 @@ namespace AtriKeys
             {
                 IsPreview = Array.IndexOf(args, "--preview") >= 0;
                 bool background = Array.IndexOf(args, "--background") >= 0;
+                string launch=null;
                 using (var session = new SessionInstance())
                 {
                     if (!session.TryStart(IsPreview, background)) return;
@@ -39,7 +43,19 @@ namespace AtriKeys
                         }
                         app.Run();
                     }
+                    if(Update!=null)
+                    {
+                        try { launch=Update.Apply(); }
+                        catch(Exception ex)
+                        {
+                            Update.Discard();
+                            MessageBox.Show("未能完成更新。"+ex.GetBaseException().Message,"SAITRI",
+                                MessageBoxButton.OK,MessageBoxImage.Warning);
+                        }
+                    }
                 }
+                if(launch!=null)
+                    Process.Start(new ProcessStartInfo(launch){WorkingDirectory=Path.GetDirectoryName(launch),UseShellExecute=true});
             }
             catch (Exception ex)
             {

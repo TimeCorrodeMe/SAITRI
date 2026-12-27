@@ -43,7 +43,7 @@ if ($names -like 'AtriKeys.brushes.sai-streak.*') {
 }
 $library = Get-Content -LiteralPath "$root\design\nocturne\icons\index.json" -Encoding UTF8 -Raw | ConvertFrom-Json
 $iconIds = @($library.icons.id) + @($library.states.PSObject.Properties.Name)
-$embeddedIcons = foreach ($sheet in 'Navigation','Tools','Actions') {
+$embeddedIcons = foreach ($sheet in 'Navigation','Tools','Actions','Orbit') {
     $name = "nocturne.motion.$sheet.svg"
     $required += $name
     $stream = $assembly.GetManifestResourceStream("AtriKeys.$name")

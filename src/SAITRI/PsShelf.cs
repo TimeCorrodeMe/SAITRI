@@ -111,6 +111,12 @@ namespace AtriKeys
             }
         }
 
+        internal string Reference(PsPreset pen)
+        {
+            string key;
+            return ids.TryGetValue(pen,out key)&&byId[key]==pen?key:null;
+        }
+
         internal bool IsFavorite(PsPreset pen){return pinned.Contains(pen);}
 
         internal bool ToggleFavorite(PsPreset pen){return Change(pen,true);}

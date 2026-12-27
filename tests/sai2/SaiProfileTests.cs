@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -94,6 +95,46 @@ internal static class SaiProfileTests
             File.WriteAllBytes(file, new byte[64]);
         }
         return settings;
+    }
+
+    static void GridGeometry(Assembly product, string settings)
+    {
+        var type = product.GetType("AtriKeys.SaiGrid", true);
+        var snapshot = Load(settings);
+        // Ordinary, 150% and higher-density panels. The last divider may
+        // include the integer remainder from dividing the client width.
+        foreach (int edge in new[] { 1, 2, 3 })
+        {
+            int dx = edge == 1 ? 43 : edge == 2 ? 65 : 86;
+            int dy = edge == 1 ? 34 : edge == 2 ? 51 : 68;
+            int width = 4*dx+edge+(edge == 1 ? 0 : 3);
+            int height = 3*dy+edge+6;
+            using (var map = new Bitmap(width,height))
+            using (var g = Graphics.FromImage(map))
+            using (var ruler = new SolidBrush(Color.FromArgb(224,224,224)))
+            using (var outline = new SolidBrush(Color.FromArgb(142,142,255)))
+            using (var reader = (IDisposable)Activator.CreateInstance(type,Instance,null,new[]{snapshot},null))
+            {
+                g.Clear(Color.White);
+                for (int i=0;i<=4;i++) g.FillRectangle(ruler,i*dx,0,i==4 ? width-4*dx : edge,height);
+                for (int i=0;i<=3;i++) g.FillRectangle(ruler,0,i*dy,width,edge);
+                foreach (int slot in new[]{0,3,6})
+                    g.FillRectangle(Brushes.Black,slot%4*dx+8,slot/4*dy+7,9,4);
+                g.FillRectangle(outline,2*dx+edge,dy+edge,1,dy-edge);
+                type.GetField("groupIndex",Instance).SetValue(reader,0);
+                Check((bool)Call(reader,"ReadLines",map),"locate grid divider bands at width "+edge);
+                Check(Get<int>(reader,"cellWidth")==dx&&Get<int>(reader,"cellHeight")==dy&&
+                    Get<int>(reader,"columnCount")==4,"four columns independent of divider width");
+                Check((bool)Call(reader,"IdentifyScroll",map),"unique pattern with sparse tools");
+                Check((int)Call(reader,"SelectedSlot",map)==6,"selection follows inner left edge");
+                g.FillRectangle(outline,edge,edge,1,dy-edge);
+                Check((int)Call(reader,"SelectedSlot",map)==-1,"ambiguous selection rejected");
+                g.FillRectangle(Brushes.Black,dx+9,9,9,3);
+                Check(!(bool)Call(reader,"VerifyRows",map),"different panel content rejected");
+                g.FillRectangle(ruler,dx+14,0,edge,height);
+                Check(!(bool)Call(reader,"ReadLines",map),"reject inconsistent divider spacing");
+            }
+        }
     }
 
     static void ReadProfile(string docs, string settings)
@@ -766,6 +807,7 @@ internal static class SaiProfileTests
             var docs = Path.Combine(Root, "OneDrive", "我的文档");
             var second = Path.Combine(Root, "Documents");
             var settings = Fixture(docs);
+            GridGeometry(product,settings);
             ReadProfile(docs, settings);
             MeasuredInkingTools(product);
             ImportChengmo(product);

@@ -41,6 +41,7 @@ namespace AtriKeys
                 if (profile == null) page = 0;
                 EndRecording();
                 section = page;
+                logFilter=-1;
                 confirm = null;
                 body.Visibility = section == 0 ? Visibility.Visible : Visibility.Collapsed;
                 manager.Visibility = section == 0 ? Visibility.Collapsed : Visibility.Visible;
@@ -396,7 +397,7 @@ namespace AtriKeys
                 return panel;
             }
 
-            private static List<SaiKeyBinding> NativePreview(SaiKeyPlan plan)
+            internal static List<SaiKeyBinding> NativePreview(SaiKeyPlan plan)
             {
                 var drafts = SaiKeySync.Entries.Where(e=>e.Pending).ToDictionary(e=>e.Id);
                 var result = new List<SaiKeyBinding>();
@@ -412,7 +413,7 @@ namespace AtriKeys
                 return result;
             }
 
-            private static FrameworkElement ChangeRow(string title,int before,int after,Button action=null)
+            internal static FrameworkElement ChangeRow(string title,int before,int after,Button action=null,SaiKeyReceipt receipt=null)
             {
                 var strip = new DockPanel { Margin=new Thickness(0,5,0,5) };
                 if (action != null)
@@ -431,6 +432,14 @@ namespace AtriKeys
                 keys.Children.Add(KeyToken(after,Accent,wide));
                 DockPanel.SetDock(keys,Dock.Right);
                 strip.Children.Add(keys);
+                if(receipt!=null)
+                {
+                    var badge=StateLabel(receipt.State,receipt.Status);
+                    badge.Margin=new Thickness(0,0,12,0);
+                    badge.ToolTip=receipt.Detail;
+                    DockPanel.SetDock(badge,Dock.Right);
+                    strip.Children.Add(badge);
+                }
                 var name=Label(title,13,Ink,FontWeights.Medium);
                 name.VerticalAlignment=VerticalAlignment.Center;
                 name.TextTrimming=TextTrimming.CharacterEllipsis;
@@ -461,8 +470,8 @@ namespace AtriKeys
                 var entries = SaiKeySync.Entries.ToList();
                 var pending = entries.Where(m=>m.Pending).ToList();
                 var all = SaiKeyTarget.List(profile).ToList();
-                var applied = entries.Where(m=>m.Mode==KeyMode.Applied && !pending.Any(m.SameSlot) &&
-                    all.Any(t=>t.Matches(m) && t.Key==m.After)).ToList();
+                list.Receipts=SaiKeyReceipt.Read(profile);
+                var applied=entries.Where(m=>m.Mode==KeyMode.Applied&&!pending.Any(m.SameSlot)).ToList();
                 var live = entries.Where(m=>m.Mode==KeyMode.Live).ToList();
                 var bar = new DockPanel();
                 if (waiting != null || (previous != null && pending.Count == 0))
@@ -489,6 +498,7 @@ namespace AtriKeys
                 text.Children.Add(Note(pending.Count+" 项待同步   ·   "+applied.Count+" 项已写入   ·   "+live.Count+" 项画布映射",Muted));
                 bar.Children.Add(text);
                 listPanel.Children.Add(SheetCard(bar,AccentSoft,new Thickness(13,12,13,12)));
+                Filters(listPanel,pending.Concat(live).Concat(applied).ToList());
                 if (entries.Count==0 && previous==null)
                 {
                     var empty=Note("还没有修改记录。返回键位设置，选中工具后录入新键。",Muted,14);
@@ -505,15 +515,17 @@ namespace AtriKeys
                 }
                 foreach(var group in new[]{pending,live,applied})
                 {
-                    if (group.Count==0) continue;
+                    var shown=group.Where(m=>logFilter<0||list.Receipt(m).State==logFilter).ToList();
+                    if(shown.Count==0)continue;
                     var head=Label(group==pending?"待同步":group==live?"画布映射":"已写入",13,Accent,FontWeights.SemiBold);
                     head.Margin=new Thickness(0,19,0,5);
                     listPanel.Children.Add(head);
-                    foreach (var e in group)
+                    foreach(var e in shown)
                     {
+                        var receipt=list.Receipt(e);
                         var t = e.Id==0 ? SaiKeyTarget.Command(e.Name,e.Before) : all.FirstOrDefault(x=>x.Matches(e));
                         bool cancel = e.Pending && waiting==null;
-                        bool restore = group==applied && !IsGrouped(e) && waiting==null && !live.Any(e.SameSlot);
+                        bool restore = receipt.State==SaiKeyReceipt.Applied&&group==applied && !IsGrouped(e) && waiting==null && !live.Any(e.SameSlot);
                         var button = ActionButton(cancel?"取消":restore?"恢复":"定位",null,64,false,()=>EditPlan(delegate {
                             if (cancel) SaiKeySync.Cancel(e);
                             else if (restore) SaiKeySync.Set(SaiKeyBinding.Create(t,e.Before));
@@ -522,9 +534,8 @@ namespace AtriKeys
                         button.IsEnabled = !busy && (t!=null || cancel);
                         button.ToolTip = (cancel?"取消待同步 · ":restore?"恢复原键 · ":"定位 · ")+e.Name;
                         AutomationProperties.SetName(button,(string)button.ToolTip);
-                        listPanel.Children.Add(ChangeRow(e.Name,e.Before,e.After,button));
-                        string error=SaiKeySync.Failure(e.Id) ?? SaiLiveKeys.Issue(e);
-                        if (error!=null) listPanel.Children.Add(Note(error,Danger));
+                        listPanel.Children.Add(ChangeRow(e.Name,e.Before,e.After,button,receipt));
+                        if(receipt.State==SaiKeyReceipt.Conflict)listPanel.Children.Add(Note(receipt.Detail,Danger));
                     }
                 }
                 manager.Children.Add(Scroll(listPanel));

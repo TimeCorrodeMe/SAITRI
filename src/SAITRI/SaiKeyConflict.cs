@@ -96,6 +96,17 @@ namespace AtriKeys
                     AutomationProperties.SetName(accept,"等待同步");
                 }
                 if (profile == null || unchanged || recording || proposed <= 0 || proposed == original || busy) return;
+                if(OrbitBook.For(false).Conflict(proposed)!=null)
+                {
+                    var jump=ActionButton("前往环形选笔","orbit",140,false,delegate{
+                        owner.CloseSaiKeys();owner.Navigate("orbit");
+                    });
+                    jump.HorizontalAlignment=HorizontalAlignment.Left;
+                    jump.Margin=new Thickness(0,5,0,0);
+                    conflictBox.Children.Add(jump);
+                    conflictBox.Visibility=Visibility.Visible;
+                    return;
+                }
                 var owners = Occupants(proposed);
                 if (owners.Count == 0) return;
                 if (owners.Count == 1 && !commandMode && owners[0].Key == proposed)

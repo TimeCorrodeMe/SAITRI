@@ -47,7 +47,7 @@ namespace AtriKeys
                             if(value=="full"||value=="system"||value=="reduced")settings.Motion=value;
                             break;
                         case "page":
-                            if (value == "stats" || value == "catalog" || value == "brushes" || value=="psbrushes" || value=="lab" || value=="materials" || value=="workflow") settings.LastPage = value;
+                            if (value == "stats" || value == "catalog" || value == "brushes" || value=="psbrushes" || value=="lab" || value=="materials" || value=="workflow" || value=="orbit") settings.LastPage = value;
                             break;
                         case "workflowStep":
                             if(Int32.TryParse(value,out number)&&number>=0&&number<12)settings.WorkflowStep=number;

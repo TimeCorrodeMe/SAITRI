@@ -103,6 +103,8 @@ namespace AtriKeys
         {
             string unavailable = Unavailable();
             if (unavailable != null) return unavailable;
+            var orbit=OrbitBook.For(false).Conflict(item.After);
+            if(orbit!=null)return orbit;
             if (queued != null) return CheckPlan(WithEdit(item));
             item.RememberPeers(ProfileSync.Current,entries.FirstOrDefault(e => e.Mode == KeyMode.Applied && item.SameSlot(e)));
             var others = entries.Where(e => !item.SameSlot(e));
