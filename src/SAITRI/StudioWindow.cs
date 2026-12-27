@@ -98,10 +98,14 @@ namespace AtriKeys
             AttachProfileUi();
             PreviewMouseWheel += ScrollStudio;
             PreviewMouseDown += delegate { StopScroll(); };
-            Deactivated += delegate { if(orbitPage!=null)orbitPage.StopRecording(); EndCardTrial(); if (keySheet != null) keySheet.EndRecording(); };
+            Deactivated += delegate { if(orbitPage!=null){orbitPage.EndTrial();orbitPage.StopRecording();} EndCardTrial(); if (keySheet != null) keySheet.EndRecording(); };
             PreviewKeyDown += delegate { StopScroll(); };
             IsVisibleChanged += delegate { if(!IsVisible){StopScroll(); EndGlide(); RemoveDeparture(); EndThemeWave();} };
             PreviewKeyDown += StudioKeys;
+            PreviewKeyUp += delegate(object sender,KeyEventArgs e){
+                if(currentPage=="orbit"&&orbitPage!=null&&
+                    orbitPage.TrialUp(e.Key==Key.System?e.SystemKey:e.Key))e.Handled=true;
+            };
             StateChanged += delegate {
                 if (WindowState != WindowState.Minimized)
                 {
@@ -504,6 +508,8 @@ namespace AtriKeys
                 e.Handled=true;
                 return;
             }
+            if(currentPage=="orbit"&&orbitPage!=null&&e.IsRepeat&&orbitPage.TrialRepeat(key))
+            {e.Handled=true;return;}
             var page = sections[currentPage];
             if (page.KeyHandler != null && page.KeyHandler(key, Keyboard.Modifiers))
             {

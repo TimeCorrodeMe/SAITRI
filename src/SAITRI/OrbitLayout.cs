@@ -10,12 +10,22 @@ namespace AtriKeys
         internal const double Side=440, Origin=Side/2, Inner=82, Outer=200, Middle=142;
         internal readonly int Count, Start;
         internal readonly double Arc;
+        internal readonly double Zone, Diameter, FlickDistance;
+        internal readonly bool Left;
+
+        internal OrbitLayout(OrbitPlan plan) : this(plan.Count,plan.Start)
+        {
+            Left=plan.Left;
+            Zone=Inner+plan.Zone*12;
+            Diameter=Side+plan.RingSize*72;
+            FlickDistance=40+plan.Zone*12;
+        }
 
         internal OrbitLayout(int count,int start)
         {
             Count=count==4||count==6?count:8;
             Start=(start%Count+Count)%Count;
-            Arc=360.0/Count;
+            Arc=360.0/Count;Zone=Inner;Diameter=Side;FlickDistance=40;
         }
 
         internal Point PointAt(double degrees,double radius)
@@ -24,18 +34,28 @@ namespace AtriKeys
             return new Point(Origin+radius*Math.Sin(a),Origin-radius*Math.Cos(a));
         }
 
-        internal double Angle(int slot){return (slot+Start)*Arc;}
+        internal double Angle(int slot){return (slot+Start)*Arc*(Left?-1:1);}
 
         internal int Hit(Point cursor,Point anchor,int previous)
         {
             if((cursor-anchor).Length<12)return -1;
             double x=cursor.X-Origin,y=cursor.Y-Origin;
             double r=x*x+y*y;
-            if(r<Inner*Inner||r>(Outer+7)*(Outer+7))return -1;
+            if(r<Zone*Zone||r>(Outer+7)*(Outer+7))return -1;
+            return Direction(x,y,previous);
+        }
+
+        internal int Direction(double x,double y,int previous)
+        {
             double a=Math.Atan2(x,-y)*180/Math.PI;
             if(previous>=0 && previous<Count &&
                 Math.Abs(Math.IEEERemainder(a-Angle(previous),360))<Arc*.5+2.5)return previous;
-            return ((int)Math.Floor(a/Arc+.5)-Start+Count*2)%Count;
+            return ((int)Math.Floor((Left?-a:a)/Arc+.5)-Start+Count*2)%Count;
+        }
+
+        internal Rect Fit(Rect work,Point anchor,double scale)
+        {
+            return Bounds(work,anchor,scale*Diameter/Side);
         }
 
         internal static Rect Bounds(Rect work,Point anchor,double scale)

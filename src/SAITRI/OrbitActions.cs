@@ -186,8 +186,10 @@ namespace AtriKeys
                         if(!OrbitBook.ValidKeys(next,other)||ps&&next==OrbitBook.SaiDefault)
                         {
                             Tell(next!=0&&next==other?"两个操作不能使用同一组按键。":
-                                "选笔环请用组合键或 F1 到 F11，避开系统和画布缩放键。",true);return;
+                                "选笔环请用组合键、F1 至 F11 或 F13 至 F24。",true);return;
                         }
+                        if(!OrbitBook.ValidSide(sideKey,next,other,holdMs))
+                        {Tell("这个键已用于笔侧键，请换一组按键。",true);return;}
                         string error=Occupied(next,other);
                         if(error!=null){Tell(error,true);return;}
                         trigger=next;previous=other;
@@ -197,16 +199,17 @@ namespace AtriKeys
                     b.Focus();
                 };
                 var clear=ActionButton("清除"+action,"close",27,delegate{
-                    if(open)trigger=0;else previous=0;
+                    if(open){trigger=0;if(sideKey==OrbitBook.Follow)sideKey=0;}
+                    else previous=0;
                     ShowHome();Edit();
                 },false,true);
                 clear.IsEnabled=value!=0;
                 return Row(b,clear);
             }
 
-            private static string Occupied(int open,int other)
+            private string Occupied(int open,int other)
             {
-                var taken=GuideData.Search("").FirstOrDefault(e=>e.Chord!=0&&(e.Chord==open||e.Chord==other));
+                var taken=GuideData.Search("").FirstOrDefault(e=>e.Chord!=0&&(e.Chord==open||e.Chord==other||e.Chord==sideKey));
                 return taken==null?null:ShortcutUsage.DisplayKeys(taken.Chord)+" 已用于「"+taken.Title+"」。";
             }
 
@@ -230,9 +233,11 @@ namespace AtriKeys
                         ((mods&ModifierKeys.Alt)!=0?0x20000:0)|((mods&ModifierKeys.Shift)!=0?0x40000:0));
                     return true;
                 }
+                if(HandleTrialKey(key,mods))return true;
                 if(key==Key.Escape)
                 {
                     if(wheel.CancelEdit())return true;
+                    if(guide!=null){ClosePenGuide();return true;}
                     if(menu!=null&&menu.IsOpen){CloseMenu();return true;}
                     if(back!=null){back();return true;}
                 }
@@ -269,10 +274,10 @@ namespace AtriKeys
 
             private void Apply()
             {
-                StopRecording();CloseMenu();
+                EndTrial();StopRecording();CloseMenu();
                 if(catalog==null||catalog.Demo||read!=null)return;
                 if(!ps&&BrushPicker.Library()!=catalog.Profile){Tell("画笔库已更换，请先刷新。",true);return;}
-                if(!wheel.HasBrushes&&trigger!=0){Tell("请先添加一支画笔，或选择其他画笔来源。",true);return;}
+                if(!wheel.HasBrushes&&(trigger!=0||sideKey>0)){Tell("请先添加一支画笔，或选择其他画笔来源。",true);return;}
                 string error=Occupied(trigger,previous);
                 if(error!=null){Tell(error,true);return;}
                 if(Plan.Keys==""){Commit(null);return;}
@@ -283,7 +288,7 @@ namespace AtriKeys
                     var scheme=SaiKeySync.LoadSchemes().FirstOrDefault(s=>s.Name==Plan.Keys);
                     if(scheme==null){Tell("关联的键位方案已移除，请重新选择。",true);return;}
                     var plan=scheme.Prepare(catalog.Profile);
-                    error=SaiKeySync.CheckForLayout(plan,trigger,previous);
+                    error=SaiKeySync.CheckForLayout(plan,trigger,previous,sideKey);
                     if(error!=null){Tell(error,true);return;}
                     var changes=SaiKeySheet.NativePreview(plan);
                     if(changes.Count==0&&plan.LiveChanges(SaiKeySync.Entries)==0){Commit(null);return;}
@@ -310,14 +315,14 @@ namespace AtriKeys
             private void Commit(SaiKeyPlan change)
             {
                 var old=book.Draft(catalog.Scope);
-                int oldTrigger=book.Open,oldBack=book.Previous;
-                if(!book.Save(draft,trigger,previous)){Tell(book.Error,true);return;}
+                int oldTrigger=book.Open,oldBack=book.Previous,oldSide=book.Side,oldHold=book.HoldMs;
+                if(!book.SaveControls(draft,trigger,previous,sideKey,holdMs)){Tell(book.Error,true);return;}
                 if(change!=null)
                 {
                     try{SaiKeySync.ApplyPlan(change);}
                     catch(Exception ex)
                     {
-                        bool reverted=book.Save(old,oldTrigger,oldBack);
+                        bool reverted=book.SaveControls(old,oldTrigger,oldBack,oldSide,oldHold);
                         Tell(ex.GetBaseException().Message+(reverted?"":" 选笔设置已保存，键位未应用。"),true);return;
                     }
                 }

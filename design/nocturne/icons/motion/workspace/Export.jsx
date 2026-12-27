@@ -26,7 +26,10 @@
             for(var j=layer.pathItems.length-1;j>=0;j--)svg+=convert(layer.pathItems[j],board.artboardRect);
             svg+='  </symbol>\n';
         }
-        var out=new File(doc.path+(doc.name==='SAITRI-Orbit.ai'?'/Orbit.svg':'/Workspace.svg'));
+        var sheet='Workspace';
+        if(doc.name==='SAITRI-Orbit.ai')sheet='Orbit';
+        if(doc.name==='SAITRI-Pen.ai')sheet='Pen';
+        var out=new File(doc.path+'/'+sheet+'.svg');
         out.encoding='UTF-8';out.lineFeed='Unix';
         if(!out.open('w'))throw Error(out.error);
         out.write(svg+'</svg>\n');out.close();

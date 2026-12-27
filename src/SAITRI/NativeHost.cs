@@ -18,7 +18,7 @@ namespace AtriKeys
         private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
         private const string StartupValue = "SAITRI";
         private const int HotkeyId = 1;
-        private const int BrushHotkeyId = 2, PreviousBrushId = 3;
+        private const int BrushHotkeyId = 2, PreviousBrushId = 3, SideBrushId = 4;
         private const int WmHotkey = 0x0312;
         private const int WmSettingChange = 0x001A;
         private const uint ControlAltNoRepeat = 0x4003;
@@ -40,7 +40,7 @@ namespace AtriKeys
         private SaiLiveKeys liveKeys;
         private BrushPicker brushPicker;
         private DispatcherTimer brushMonitor;
-        private int brushChord,previousChord;
+        private int brushChord,previousChord,sideChord;
         private ShortcutUsage usage;
         private DispatcherTimer usageSaveTimer;
         private int panelChord;
@@ -103,7 +103,7 @@ namespace AtriKeys
                 usageSaveTimer.Interval = TimeSpan.FromSeconds(2);
                 usageSaveTimer.Tick += SavePendingUsage;
                 shortcutInput = new SaiShortcutInput(messageWindow.Handle,
-                    chord => chord == panelChord || (chord!=0&&(chord==brushChord||chord==previousChord)) ||
+                    chord => chord == panelChord || (chord!=0&&(chord==brushChord||chord==previousChord||chord==sideChord)) ||
                         (liveKeys != null && liveKeys.Claims(chord)) ?
                         null : usage.MatchChord(chord), RecordUsage);
                 liveKeys = new SaiLiveKeys(messageWindow.Handle, () => shortcutInput.ShortcutWindow,
@@ -124,7 +124,7 @@ namespace AtriKeys
 
         private void CheckBrushHotkey(object sender, EventArgs args) { UpdateBrushHotkey(); }
 
-        // Reserve the two actions only while an eligible canvas owns focus.
+        // Reserve brush actions only while an eligible canvas owns focus.
         // A local manual entry or an active key plan takes precedence.
         private bool RegisterBrushAction(int id,int desired,ref int current)
         {
@@ -152,12 +152,19 @@ namespace AtriKeys
             var settings=OrbitBook.Current;
             if(!active)brushPicker.Cancel();
             int open=active?settings.Open:0,back=active?settings.Previous:0;
-            if(previousChord!=0&&previousChord==open)RegisterBrushAction(PreviousBrushId,0,ref previousChord);
+            int side=active&&settings.Side>0?settings.Side:0;
+            // Free stale bindings before registering any replacement. A key
+            // can move from the tablet to the keyboard in a single save.
+            if(brushChord!=0&&brushChord!=open)RegisterBrushAction(BrushHotkeyId,0,ref brushChord);
+            if(previousChord!=0&&previousChord!=back)RegisterBrushAction(PreviousBrushId,0,ref previousChord);
+            if(sideChord!=0&&sideChord!=side)RegisterBrushAction(SideBrushId,0,ref sideChord);
             bool opens=RegisterBrushAction(BrushHotkeyId,open,ref brushChord);
             bool returns=RegisterBrushAction(PreviousBrushId,back,ref previousChord);
+            bool maps=RegisterBrushAction(SideBrushId,side,ref sideChord);
             if(!active)return;
-            if(opens&&open!=0)brushPicker.Prepare();
-            string issue=opens&&returns?null:ShortcutUsage.DisplayKeys(opens?back:open)+" 已占用，请在环形选笔中改键";
+            if(opens&&open!=0||maps&&side!=0)brushPicker.Prepare();
+            int blocked=!opens?open:!returns?back:!maps?side:0;
+            string issue=blocked==0?null:ShortcutUsage.DisplayKeys(blocked)+" 已占用，请在环形选笔中改键";
             if(BrushPicker.SetConflict(issue)&&issue!=null)
                 tray.ShowBalloonTip(4500,"SAITRI · 环形选笔",issue,Forms.ToolTipIcon.Info);
         }
@@ -339,11 +346,11 @@ namespace AtriKeys
                 handled = true;
                 Toggle();
             }
-            if(message==WmHotkey&&(wParam.ToInt32()==BrushHotkeyId||wParam.ToInt32()==PreviousBrushId))
+            if(message==WmHotkey&&(wParam.ToInt32()==BrushHotkeyId||wParam.ToInt32()==PreviousBrushId||wParam.ToInt32()==SideBrushId))
             {
                 handled=true;
                 bool back=wParam.ToInt32()==PreviousBrushId;
-                int chord=back?previousChord:brushChord;
+                int chord=back?previousChord:wParam.ToInt32()==SideBrushId?sideChord:brushChord;
                 int packed=unchecked((int)lParam.ToInt64());
                 if(!disposed&&chord!=0&&((packed>>16)&0xffff)==(chord&255)&&
                     (packed&15)==SaiLiveKeys.Modifiers(chord))brushPicker.BeginPick(chord,back);
@@ -647,6 +654,7 @@ namespace AtriKeys
                 brushMonitor.Tick -= CheckBrushHotkey;
                 if(brushChord!=0)UnregisterHotKey(messageWindow.Handle,BrushHotkeyId);
                 if(previousChord!=0)UnregisterHotKey(messageWindow.Handle,PreviousBrushId);
+                if(sideChord!=0)UnregisterHotKey(messageWindow.Handle,SideBrushId);
                 brushPicker.Cancel();
                 brushPicker.Close();
             }

@@ -1,6 +1,6 @@
 # SAITRI · 夜绽图标
 
-84 枚图标分为导航、画笔工具、常用操作和环形选笔四份 SVG 源稿。每枚有独立的轮廓和动作。程序会按控件状态播放，精简模式保留静帧。
+90 枚图标分为导航、画笔工具、常用操作、环形选笔和手势五份 SVG 源稿。每枚有独立的轮廓和动作。程序会按控件状态播放，精简模式保留静帧。
 
 「绘画流程」的滑动对照使用双向笔锋，分界上的手柄和按钮共用图形。四角取景框表示局部，焦点在框内发亮。两枚镜片通过加减号和相反的缩放方向区分。
 
@@ -13,6 +13,8 @@
 把 [Build.jsx](workspace/Build.jsx) 和 [Export.jsx](workspace/Export.jsx) 复制到同一个空目录，在 Adobe Illustrator 2027 中运行 Build.jsx 可重建这六块独立画板。路径备注存放动作参数。手动调整后保持画板与图层同名，再运行 Export.jsx，将 Workspace.svg 中的六个 symbol 替换 [Actions.svg](Actions.svg) 末尾的同名项。打包时直接嵌入矢量路径。
 
 [Orbit.svg](Orbit.svg) 的六枚图标用于环形选笔、固定画笔、调整起点、工作方案、临时按键与版本更新。在空目录中保留 [orbit/Build.jsx](orbit/Build.jsx) 和 [workspace/Export.jsx](workspace/Export.jsx) 的相对位置，运行前者即可在 Illustrator 中生成 SAITRI-Orbit.ai，导出时保留独立图层、画板与路径备注。
+
+[Pen.svg](Pen.svg) 来自 [pen/Build.jsx](pen/Build.jsx) 的六块画板。保留与 [workspace/Export.jsx](workspace/Export.jsx) 的相对目录，在 Illustrator 中运行 Build.jsx 可生成 SAITRI-Pen.ai 并导出。短按让笔尖触及涟漪，长按让表针绕轴转动，快速划选的箭头和尾迹错时前移。笔身、侧键与两条按压线独立运动，改变环大小和取消区的图标分别向外和向内收放。
 
 ## 预览和导出
 
@@ -28,7 +30,7 @@ python -B export.py ./output
 
 ## 绘制约定
 
-四份源稿将每枚图标保存为一个 `symbol`，共用 24 × 24 坐标系。每层使用一个 `path`，通过 `currentColor` 跟随主题。小尺寸描边加粗 14%。修改轮廓时检查内孔和相邻线条的间距。
+五份源稿将每枚图标保存为一个 `symbol`，共用 24 × 24 坐标系。每层使用一个 `path`，通过 `currentColor` 跟随主题。小尺寸描边加粗 14%。修改轮廓时检查内孔和相邻线条的间距。
 
 | 路径属性 | 含义 |
 | --- | --- |
@@ -38,4 +40,4 @@ python -B export.py ./output
 
 先围绕中心缩放，再旋转，最后平移。时间扣除延迟后归一化为 u，使用 `u²(3 − 2u)` 缓入缓出。WPF 控件从当前进度反向，移出或隐藏后停止。程序内的托盘菜单由 Windows 绘制，使用同套图标的静帧。
 
-图标 ID 对应上级目录的 `index.json`。桌面端直接嵌入四份源稿，改动后运行项目根目录的 `test.ps1` 检查清单、两种尺寸的关键帧及主题色。
+图标 ID 对应上级目录的 `index.json`。桌面端直接嵌入五份源稿，改动后运行项目根目录的 `test.ps1` 检查清单、两种尺寸的关键帧及主题色。

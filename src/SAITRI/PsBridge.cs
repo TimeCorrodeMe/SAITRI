@@ -202,11 +202,14 @@ namespace AtriKeys
             library.Online=true;
             library.Message="点笔名选笔。实测在 Photoshop 临时文档中进行，使用模拟压力。";
         }
-        internal static bool IsCurrent(PsLibrary library)
+        // The foreground canvas already identifies its owner. Enumerating all
+        // processes here stalls the first input sample. Run still checks for
+        // a single, matching Photoshop instance before issuing any command.
+        internal static bool IsCurrent(PsLibrary library,uint canvasOwner)
         {
             Binding binding;
             return library.Online&&library.Items!=null&&library.Items.Count>0&&
-                Bound.TryGetValue(library.Items[0],out binding)&&binding.Process==PhotoshopId();
+                canvasOwner!=0&&Bound.TryGetValue(library.Items[0],out binding)&&binding.Process==canvasOwner;
         }
 
         internal static Task<PsLibrary> ReadAsync(CancellationToken token)

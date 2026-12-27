@@ -21,6 +21,7 @@ namespace AtriKeys
         private readonly bool unreadable;
         internal readonly List<PsPreset> Favorites=new List<PsPreset>(),Recent=new List<PsPreset>();
         internal string Error { get; private set; }
+        internal int Revision {get;private set;}
 
         internal PsShelf()
         {
@@ -98,6 +99,7 @@ namespace AtriKeys
 
         private void Resolve()
         {
+            Revision++;
             Favorites.Clear();Recent.Clear();pinned.Clear();
             foreach(string id in favorites)
             {

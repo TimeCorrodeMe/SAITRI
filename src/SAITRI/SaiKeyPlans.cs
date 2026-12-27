@@ -89,10 +89,10 @@ namespace AtriKeys
         internal static string CheckPlan(SaiKeyPlan plan)
         {
             var keys=OrbitBook.For(false);
-            return CheckForLayout(plan,keys.Open,keys.Previous);
+            return CheckForLayout(plan,keys.Open,keys.Previous,keys.Side);
         }
 
-        internal static string CheckForLayout(SaiKeyPlan plan,int open,int previous)
+        internal static string CheckForLayout(SaiKeyPlan plan,int open,int previous,int side)
         {
             string issue = Unavailable();
             if (issue != null) return issue;
@@ -103,7 +103,7 @@ namespace AtriKeys
             foreach (var change in plan.Moves.Concat(plan.Live))
             {
                 if (change.After == 0) continue;
-                string reserved=OrbitBook.KeyConflict(change.After,open,previous);
+                string reserved=OrbitBook.KeyConflict(change.After,open,previous,side);
                 if(reserved!=null)return reserved;
                 var owner = manual[change.After].FirstOrDefault(e => e.Title != change.Name);
                 if (owner != null) return "手册中「" + owner.Title + "」已使用 " + SaiKeyBinding.Label(change.After) + "。";

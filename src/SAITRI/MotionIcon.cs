@@ -72,7 +72,7 @@ namespace AtriKeys
         private static Dictionary<string,Part[]> ReadSheets()
         {
             var icons = new Dictionary<string,Part[]>();
-            foreach (string sheet in new[]{"Navigation","Tools","Actions","Orbit"})
+            foreach (string sheet in new[]{"Navigation","Tools","Actions","Orbit","Pen"})
             {
                 var svg = new XmlDocument();
                 using (var stream = typeof(MotionIcon).Assembly.GetManifestResourceStream(

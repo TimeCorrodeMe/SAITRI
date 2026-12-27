@@ -19,21 +19,22 @@ namespace AtriKeys
         private const int ExtendedStyle=-20,PassThrough=0x20;
         private static string conflict;
         private static OrbitBook conflictBook;
-        private static int conflictOpen,conflictBack;
+        private static int conflictOpen,conflictBack,conflictSide;
         internal static string Shortcut
         {
             get
             {
                 var book=OrbitBook.Current;
-                if(conflict!=null&&conflictBook==book&&conflictOpen==book.Open&&conflictBack==book.Previous)return conflict;
-                return book.Open==0?"已关闭":ShortcutUsage.DisplayKeys(book.Open);
+                if(conflict!=null&&conflictBook==book&&conflictOpen==book.Open&&conflictBack==book.Previous&&conflictSide==book.Side)return conflict;
+                return book.Open!=0?ShortcutUsage.DisplayKeys(book.Open):
+                    book.SideKey!=0?ShortcutUsage.DisplayKeys(book.SideKey):"已关闭";
             }
         }
         internal static bool SetConflict(string problem)
         {
             var book=OrbitBook.Current;
-            if(conflict==problem&&book==conflictBook&&conflictOpen==book.Open&&conflictBack==book.Previous)return false;
-            conflictBook=book;conflictOpen=book.Open;conflictBack=book.Previous;
+            if(conflict==problem&&book==conflictBook&&conflictOpen==book.Open&&conflictBack==book.Previous&&conflictSide==book.Side)return false;
+            conflictBook=book;conflictOpen=book.Open;conflictBack=book.Previous;conflictSide=book.Side;
             conflict=problem;return true;
         }
 
@@ -48,9 +49,16 @@ namespace AtriKeys
         private System.Drawing.Point anchor;
         private IntPtr canvas;
         private OrbitGesture gesture;
+        private OrbitPress press;
+        private OrbitPlan plan;
+        private readonly OrbitCue cue=new OrbitCue();
+        private System.Collections.Generic.List<OrbitBrush> home;
+        private double units;
+        private bool side;
+        private int cueSlot;
         private int chord,started;
         private OrbitCatalog catalog;
-        private bool switching,previous,reading,prepared,closed;
+        private bool switching,previous,reading,releasedWhileReading,prepared,closed;
         private CancellationTokenSource load;
 
         private readonly Func<int,bool> down;
@@ -132,8 +140,17 @@ namespace AtriKeys
         internal async void BeginPick(int trigger,bool back)
         {
             if(trigger==0||tick.IsEnabled||switching||Down(1)||Down(2)||Down(27)||Down(91)||Down(92))return;
-            if(!back&&(!Down(trigger&255)||Modifiers()!=(trigger&0x70000)))return;
-            Cancel();
+            var book=OrbitBook.Current;
+            bool mapped=!back&&book.SideKey==trigger;
+            if(!back&&(!Down(trigger&255)||Modifiers()!=(trigger&0x70000)))
+            {
+                // Some tablet drivers deliver both edges in a single turn.
+                // Never accept an old queued notification as a fresh tap.
+                if(!mapped||Down(trigger&255)||(Modifiers()&~trigger)!=0||
+                    (uint)unchecked(Environment.TickCount-GetMessageTime())>=book.HoldMs)return;
+                back=true;
+            }
+            Cancel();side=mapped;
             canvas=input.PickerCanvas;
             if(canvas==IntPtr.Zero)return;
             anchor=pointer();
@@ -153,9 +170,9 @@ namespace AtriKeys
             else
             {
                 var live=PsOrbit.Loaded;
-                if(live==null||!live.Library.Online||!PsBridge.IsCurrent(live.Library))
+                if(live==null||!PsBridge.IsCurrent(live.Library,input.PickerProcess))
                 {
-                    reading=true;
+                    reading=true;releasedWhileReading=false;
                     var job=load=new CancellationTokenSource();
                     try
                     {
@@ -169,22 +186,41 @@ namespace AtriKeys
                         return;
                     }
                     finally{if(load==job){load=null;reading=false;}job.Dispose();}
-                    if(canvas!=input.PickerCanvas||!back&&(!Down(trigger&255)||Modifiers()!=(trigger&0x70000)))
-                    {Cancel();return;}
+                    if(canvas!=input.PickerCanvas||Down(1)||Down(2)||Down(27)||Down(91)||Down(92)||
+                        (Modifiers()&~trigger)!=0){Cancel();return;}
+                    if(live.Library.Online&&(releasedWhileReading||
+                        (!back||mapped)&&(!Down(trigger&255)||Modifiers()!=(trigger&0x70000))))
+                    {
+                        Notice("画笔已就绪，请重新按键选笔。",1200);
+                        return;
+                    }
                 }
                 if(!live.Library.Online){Notice(live.Library.Message);return;}
-                catalog=new OrbitCatalog(live);
+                catalog=live.Catalog;
             }
+            plan=book.CurrentPlan(catalog.Scope);
             if(back)
             {
-                if(catalog.Previous==null)Notice("先选用两支画笔，再切回上一支。");
+                if(catalog.Previous==null)Notice("请先在 SATRI 中选用两支不同的画笔。");
                 return;
             }
-            var plan=OrbitBook.Current.CurrentPlan(catalog.Scope);
             if(catalog.All.Count==0){Notice("没有可用的画笔，请刷新画笔库。");return;}
+            press=new OrbitPress(plan,side,book.HoldMs,started);
+            var area=Forms.Screen.FromPoint(anchor).WorkingArea;
+            var scaleFactor=NativeHost.MonitorScale(area,new WindowInteropHelper(this).EnsureHandle());
+            units=press.Layout.Fit(new Rect(area.X,area.Y,area.Width,area.Height),
+                new Point(anchor.X,anchor.Y),scaleFactor).Width/OrbitLayout.Side;
+            if(press.State==OrbitPress.Mode.Ring)ShowRing();
+            else if(IsVisible)Hide();
+        }
+
+        private bool ShowRing()
+        {
+            wheel.Compact=press.Layout.Diameter<380;
             wheel.Bind(catalog,plan,false,true);
-            if(!wheel.HasBrushes){Notice("当前方案没有可用画笔，请在环形选笔中更换画笔集。");return;}
+            if(!wheel.HasBrushes){Notice("当前方案没有可用画笔，请在环形选笔中更换画笔集。");return false;}
             Open(true);
+            return true;
         }
 
         private void TransparentToMouse(bool pass)
@@ -201,7 +237,7 @@ namespace AtriKeys
             var hwnd=new WindowInteropHelper(this).EnsureHandle();
             var area=Forms.Screen.FromPoint(anchor).WorkingArea;
             double dpi=NativeHost.MonitorScale(area,hwnd);
-            var fit=OrbitLayout.Bounds(new Rect(area.X,area.Y,area.Width,area.Height),new Point(anchor.X,anchor.Y),dpi);
+            var fit=ring?press.Layout.Fit(new Rect(area.X,area.Y,area.Width,area.Height),new Point(anchor.X,anchor.Y),dpi):Rect.Empty;
             int w=ring?(int)fit.Width:Math.Min(area.Width,(int)Math.Round(340*dpi));
             int h=ring?w:Math.Min(area.Height,(int)Math.Round(76*dpi));
             int x=ring?(int)fit.X:Math.Max(area.Left,Math.Min(anchor.X-w/2,area.Right-w));
@@ -212,6 +248,38 @@ namespace AtriKeys
             Show();
             NativeHost.MoveIfNeeded(hwnd,x,y,w,h);
             UpdateLayout();
+        }
+
+        private void Signal(OrbitLayout layout,int slot,OrbitBrush choice,bool applied,bool left)
+        {
+            if(!IsVisible||Content!=cue)
+            {
+                Content=cue;
+                var hwnd=new WindowInteropHelper(this).EnsureHandle();
+                var area=Forms.Screen.FromPoint(anchor).WorkingArea;
+                double dpi=NativeHost.MonitorScale(area,hwnd);
+                int w=Math.Min(area.Width,(int)Math.Round(OrbitCue.Wide*dpi));
+                int h=Math.Min(area.Height,(int)Math.Round(OrbitCue.High*dpi));
+                int gap=(int)Math.Round(20*dpi);
+                int x=anchor.X+(left?gap:-w-gap),y=anchor.Y-h-gap;
+                if(x<area.Left||x+w>area.Right)x=anchor.X+(left?-w-gap:gap);
+                if(y<area.Top)y=anchor.Y+gap;
+                x=Math.Max(area.Left,Math.Min(x,area.Right-w));
+                y=Math.Max(area.Top,Math.Min(y,area.Bottom-h));
+                Width=w/dpi;Height=h/dpi;
+                TransparentToMouse(true);
+                NativeHost.MoveIfNeeded(hwnd,x,y,w,h);
+                cue.Reveal();Show();
+                NativeHost.MoveIfNeeded(hwnd,x,y,w,h);
+            }
+            cueSlot=slot;
+            cue.PointTo(layout,slot,choice,applied);
+            if(applied)
+            {
+                cue.Dismiss();
+                dismiss.Interval=TimeSpan.FromMilliseconds(470);
+                dismiss.Start();
+            }
         }
 
         private int AtPointer()
@@ -228,7 +296,10 @@ namespace AtriKeys
             int mods=Modifiers(),now=Environment.TickCount;
             if(reading)
             {
-                if(!previous&&(!held||mods!=(chord&0x70000))||Down(1)||unchecked(now-started)>3500){Cancel();return;}
+                if(Down(1)||(mods&~chord)!=0||unchecked(now-started)>3500){Cancel();return;}
+                // A short first gesture must not repeatedly abort a cold
+                // panel read, nor apply a stale choice once the read finishes.
+                if((!previous||side)&&(!held||mods!=(chord&0x70000)))releasedWhileReading=true;
                 if(!IsVisible&&unchecked(now-started)>180){status.Text="正在读取 Photoshop 画笔…";Open(false);}
                 return;
             }
@@ -236,6 +307,31 @@ namespace AtriKeys
             var entry=catalog;
             var root=canvas;
             OrbitBrush choice;
+            if(!previous&&press.State!=OrbitPress.Mode.Ring&&gesture.Locked<0)
+            {
+                if(Down(1)||(mods&~chord)!=0){Cancel();return;}
+                var here=pointer();
+                var delta=new Vector(here.X-anchor.X,here.Y-anchor.Y)/units;
+                bool up=!held||mods!=(chord&0x70000);
+                switch(press.Sample(delta,up,now))
+                {
+                    case OrbitPress.Mode.Waiting:return;
+                    case OrbitPress.Mode.Cancel:Cancel();return;
+                    case OrbitPress.Mode.Previous:
+                        previous=true;
+                        if(entry.Previous==null){Notice("请先在 SATRI 中选用两支不同的画笔。");return;}
+                        break;
+                    case OrbitPress.Mode.Ring:
+                        if(!ShowRing())return;
+                        break;
+                    case OrbitPress.Mode.Flick:
+                        if(home==null)home=entry.Home(plan);
+                        int slot=press.Direction;
+                        if(!up&&cueSlot!=slot)Signal(press.Layout,slot,slot<0?null:home[slot],false,plan.Left);
+                        break;
+                }
+            }
+            bool fast=home!=null;
             if(previous)
             {
                 if(Down(1)||(mods&~chord)!=0||unchecked(now-started)>3000){Cancel();return;}
@@ -246,19 +342,31 @@ namespace AtriKeys
             {
                 if(Down(1))
                 {
-                    if(!wheel.Navigating)Cancel();
+                    if(fast||!wheel.Navigating)Cancel();
                     return;
                 }
-                if(gesture.Locked<0)wheel.Indicate(AtPointer());
-                var action=gesture.Step(wheel.Selected,true,held,mods,false,now);
+                int hovered;
+                if(fast)hovered=press.Direction>=0&&home[press.Direction]!=null?press.Direction:-1;
+                else
+                {
+                    if(gesture.Locked<0)wheel.Indicate(AtPointer());
+                    hovered=wheel.Selected;
+                }
+                var action=gesture.Step(hovered,true,held,mods,false,now);
                 if(action==OrbitGesture.Result.Cancel){Finish();return;}
                 if(action==OrbitGesture.Result.Hold)
                 {
-                    if(gesture.Locked>=0)wheel.Confirm("松开全部按键");
+                    if(gesture.Locked>=0&&!fast)wheel.Confirm("松开全部按键");
+                    if(gesture.Locked>=0&&fast&&cueSlot!=gesture.Locked)
+                        Signal(press.Layout,gesture.Locked,home[gesture.Locked],false,plan.Left);
                     return;
                 }
-                choice=wheel.Item(gesture.Locked);
+                choice=fast?home[gesture.Locked]:wheel.Item(gesture.Locked);
             }
+            bool feedback=fast||previous&&side;
+            bool left=plan.Left;
+            var compass=fast?press.Layout:null;
+            int target=fast?gesture.Locked:-1;
             Finish();
             if(choice==null||root!=input.PickerCanvas)return;
             switching=true;
@@ -277,7 +385,12 @@ namespace AtriKeys
                     await PsBridge.SelectOnCanvasAsync(choice.Ps,input.CheckPhotoshopCanvas(root));
                     if(!entry.Photoshop.Shelf.Record(choice.Ps))problem=entry.Photoshop.Shelf.Error;
                 }
-                if(!String.IsNullOrEmpty(problem)&&root==input.PickerCanvas)Notice(problem);
+                if(root==input.PickerCanvas)
+                {
+                    if(!String.IsNullOrEmpty(problem))Notice(problem);
+                    else if(feedback&&!closed&&!Down(1)&&!Down(2)&&!Down(27))
+                        Signal(compass,target,choice,true,left);
+                }
             }
             catch(OperationCanceledException){}
             catch(Exception ex)
@@ -288,12 +401,12 @@ namespace AtriKeys
             finally{switching=false;}
         }
 
-        private void Notice(string text)
+        private void Notice(string text,int duration=2500)
         {
             Cancel();status.Text=text;
             Open(false);
             OrbitArt.Fade(banner,.2,1,120);
-            dismiss.Interval=TimeSpan.FromMilliseconds(2500);dismiss.Start();
+            dismiss.Interval=TimeSpan.FromMilliseconds(duration);dismiss.Start();
         }
 
         private void Finish()
@@ -311,12 +424,14 @@ namespace AtriKeys
             tick.Stop();dismiss.Stop();
             if(load!=null){load.Cancel();load=null;}
             reading=false;catalog=null;gesture=null;canvas=IntPtr.Zero;
+            press=null;plan=null;home=null;side=false;cueSlot=-2;
             if(IsVisible)Hide();
             wheel.Release();
         }
 
         [DllImport("user32.dll",CharSet=CharSet.Unicode)] private static extern int GetWindowText(IntPtr window,StringBuilder title,int length);
         [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int key);
+        [DllImport("user32.dll")] private static extern int GetMessageTime();
         [DllImport("user32.dll")] private static extern int GetWindowLong(IntPtr window,int index);
         [DllImport("user32.dll")] private static extern int SetWindowLong(IntPtr window,int index,int value);
     }

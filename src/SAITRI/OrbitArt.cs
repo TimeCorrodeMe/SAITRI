@@ -92,19 +92,19 @@ namespace AtriKeys
         internal static StreamGeometry Petal(OrbitLayout layout,double angle)
         {
             Func<double,double,Point> point=(offset,r)=>layout.PointAt(angle+offset,r);
-            double h=layout.Arc*.5;
+            double h=layout.Arc*.5,inner=layout.Zone+1;
             var path=new StreamGeometry();
             using(var g=path.Open())
             {
-                g.BeginFigure(point(-h+7,83),true,true);
-                g.QuadraticBezierTo(point(-h+1.2,83),point(-h+1.2,92),true,false);
+                g.BeginFigure(point(-h+7,inner),true,true);
+                g.QuadraticBezierTo(point(-h+1.2,inner),point(-h+1.2,inner+9),true,false);
                 g.LineTo(point(-h+.68,180),true,false);
                 g.QuadraticBezierTo(point(-h+.65,193),point(-h+5,195),true,false);
                 g.ArcTo(point(h-5,195),new Size(191,191),0,false,SweepDirection.Clockwise,true,false);
                 g.QuadraticBezierTo(point(h-.65,193),point(h-.68,180),true,false);
-                g.LineTo(point(h-1.2,92),true,false);
-                g.QuadraticBezierTo(point(h-1.2,83),point(h-7,83),true,false);
-                g.ArcTo(point(-h+7,83),new Size(83,83),0,false,SweepDirection.Counterclockwise,true,false);
+                g.LineTo(point(h-1.2,inner+9),true,false);
+                g.QuadraticBezierTo(point(h-1.2,inner),point(h-7,inner),true,false);
+                g.ArcTo(point(-h+7,inner),new Size(inner,inner),0,false,SweepDirection.Counterclockwise,true,false);
             }
             path.Freeze();return path;
         }
@@ -165,7 +165,7 @@ namespace AtriKeys
             Width=Height=OrbitLayout.Side;IsHitTestVisible=false;
             RenderOptions.SetBitmapScalingMode(this,BitmapScalingMode.HighQuality);
             layout=positions;angle=layout.Angle(slot);
-            center=layout.PointAt(angle,OrbitLayout.Middle);
+            center=layout.PointAt(angle,OrbitLayout.Middle+(layout.Zone-OrbitLayout.Inner)*.4);
             shape=OrbitArt.Petal(layout,angle);
             var transforms=new TransformGroup();
             transforms.Children.Add(unfold);transforms.Children.Add(drift);transforms.Children.Add(lift);

@@ -54,6 +54,7 @@ namespace AtriKeys
                     drawingWindow==GetForegroundWindow()&&HasDrawingFocus()?photoshopCanvas:IntPtr.Zero;
             }
         }
+        internal uint PickerProcess {get{return drawingProcess;}}
         internal bool WatchingPainter { get {return drawingWindow!=IntPtr.Zero&&drawingWindow==GetForegroundWindow();} }
         internal Func<bool> CheckPhotoshopCanvas(IntPtr canvas)
         {

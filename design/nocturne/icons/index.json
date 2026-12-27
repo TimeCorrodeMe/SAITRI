@@ -5,6 +5,36 @@
   ],
   "icons": [
     {
+      "id": "pen-side",
+      "label": "笔侧键",
+      "group": "brushes"
+    },
+    {
+      "id": "pen-tap",
+      "label": "轻按",
+      "group": "brushes"
+    },
+    {
+      "id": "pen-hold",
+      "label": "长按",
+      "group": "brushes"
+    },
+    {
+      "id": "pen-flick",
+      "label": "快速划选",
+      "group": "brushes"
+    },
+    {
+      "id": "orbit-size",
+      "label": "选笔环大小",
+      "group": "brushes"
+    },
+    {
+      "id": "orbit-zone",
+      "label": "取消区",
+      "group": "brushes"
+    },
+    {
       "id": "orbit",
       "label": "环形选笔",
       "group": "brushes"

@@ -99,6 +99,103 @@ internal static class Orbit
         }
     }
 
+    static void Tablet(object catalog)
+    {
+        var plan=New("OrbitPlan");
+        var zero=new Vector(0,0);
+        Func<object,Vector,bool,int,string> act=(press,d,up,t)=>Call(press,"Sample",d,up,t).ToString();
+        Func<bool,object> pick=side=>New("OrbitPress",plan,side,220,0);
+        Check(act(pick(false),zero,false,0)=="Ring","legacy opens immediately");
+        Check(act(pick(true),new Vector(3,-8),true,219)=="Previous","tap tolerates tremor");
+        Check(act(pick(true),zero,true,220)=="Ring","no tap at long press boundary");
+        Check(act(pick(true),new Vector(15,0),false,23)=="Ring","early drag opens normal ring without flick");
+        Set(plan,"Flick",true);
+        Check(act(pick(false),zero,true,24)=="Cancel","dedicated side key does not replace normal tap");
+        Check(act(pick(true),zero,true,24)=="Previous","quick side tap");
+        var shortMove=pick(true);
+        Check(act(shortMove,new Vector(18,10),false,46)=="Waiting"&&act(shortMove,zero,true,63)=="Cancel","short aborted stroke is not a tap");
+        var fast=pick(true);
+        Check(act(fast,new Vector(180,-180),false,61)=="Flick"&&(int)P(fast,"Direction")==1,"diagonal flick beyond outer rim");
+        Check(act(fast,new Vector(-48,0),false,140)=="Flick"&&(int)P(fast,"Direction")==6,"correct before release");
+        Check(act(fast,new Vector(-36,0),false,322)=="Flick"&&(int)P(fast,"Direction")==6,"keep the direction across the deadline");
+        Check(act(fast,zero,true,360)=="Flick"&&(int)P(fast,"Direction")==-1,"return to origin cancels instead of tapping");
+        var held=pick(true);
+        Check(act(held,zero,false,220)=="Ring"&&act(held,new Vector(0,-77),true,308)=="Ring","held palette uses standard hit testing");
+        var wrap=New("OrbitPress",plan,true,160,Int32.MaxValue-50);
+        Check(act(wrap,zero,true,Int32.MinValue+21)=="Previous"&&(int)P(wrap,"Elapsed")==72,"tick counter wrap");
+        var origin=new Point(220,220);
+        foreach(bool left in new[]{false,true})
+        foreach(int n in new[]{4,6,8})
+        foreach(int z in new[]{-1,0,1})
+        {
+            Set(plan,"Count",n);Set(plan,"Left",left);Set(plan,"Zone",z);Set(plan,"RingSize",-z);
+            for(int start=0;start<n;start++)
+            {
+                Set(plan,"Start",start);
+                var normal=(IList)Call(catalog,"Order",plan);
+                var home=(IList)Call(catalog,"Home",plan);
+                Check(home.Count==n&&home.Cast<object>().SequenceEqual(normal.Cast<object>().Take(n)),"flick and wheel use identical first page");
+                var layout=New("OrbitLayout",plan);
+                Check((double)F(layout,"Zone")==82+12*z&&(double)F(layout,"FlickDistance")==40+12*z,"sensitivity");
+                Check((int)Call(layout,"Hit",new Point(220,220-81-z*12),origin,-1)==-1,"cancel zone matches geometry");
+                for(int i=0;i<n;i++)
+                {
+                    double angle=(i+start)*360.0/n*(left?-1:1);
+                    var pt=(Point)Call(layout,"PointAt",angle,142.0);
+                    Check((int)Call(layout,"Hit",pt,origin,-1)==i,"handed hit");
+                    foreach(double radius in new[]{41.0+12*z,680.0})
+                    {
+                        var stroke=pick(true);
+                        var target=(Point)Call(layout,"PointAt",angle,radius);
+                        Check(act(stroke,target-origin,true,55)=="Flick"&&(int)P(stroke,"Direction")==i,"handed flick matches rotation");
+                    }
+                }
+                Call(plan,"Rotate");
+                var rotated=New("OrbitLayout",plan);
+                Check(Math.Abs(Math.IEEERemainder((double)Call(rotated,"Angle",0)-(double)Call(layout,"Angle",0)-360.0/n,360.0))<.0001,"rotation always clockwise");
+            }
+        }
+        foreach(double dpi in new[]{1.0,1.25,1.5,2.0})
+        foreach(int size in new[]{-1,0,1})
+        foreach(var area in new[]{new Rect(-1920,-120,1920,1080),new Rect(0,0,1440,900),new Rect(4,2,320,368)})
+        {
+            Set(plan,"RingSize",size);
+            var layout=New("OrbitLayout",plan);
+            foreach(var corner in new[]{area.TopLeft,area.TopRight,area.BottomLeft,area.BottomRight})
+            {
+                var fit=(Rect)Call(layout,"Fit",area,corner,dpi);
+                Check(area.Contains(fit)&&fit.Width==Math.Min(Math.Round((440+72*size)*dpi),Math.Min(area.Width,area.Height)),"fit size and DPI");
+                var swipe=pick(false);
+                double unit=fit.Width/440;
+                Check(act(swipe,new Vector((corner.X==area.Left?62:-62)*unit,0)/unit,true,15)=="Flick","clamped edges still use pointer origin");
+            }
+        }
+        var json=Path.GetFullPath("legacy-orbit.json");
+        File.WriteAllText(json,"{\"Open\":196640,\"Previous\":0,\"Libraries\":[{\"Scope\":\"old\",\"Plans\":[{\"Name\":\"线稿\",\"Count\":6}]}]}");
+        var book=New("OrbitBook",json,false);
+        var legacy=Call(book,"CurrentPlan","old");
+        Check(!(bool)F(legacy,"Left")&&!(bool)F(legacy,"Flick")&&(int)F(legacy,"Count")==6&&
+            (int)P(book,"HoldMs")==220&&(int)P(book,"SideKey")==0,"existing workspaces remain unchanged");
+        var draft=Call(book,"Draft","new");
+        ((IList)F(draft,"Plans"))[0]=plan;
+        foreach(int bad in new[]{0x71,0x72,0x7b,0x30020,65,0x300c0,-2})
+            Check(!(bool)Call(book,"SaveControls",draft,0x71,0x72,bad,160),"reject invalid and conflicting side keys");
+        Check(!(bool)Call(book,"SaveControls",draft,0,0,-1,220),"no follow without opener");
+        Check((bool)Call(book,"SaveControls",draft,0x71,0x72,-1,300)&&(int)P(book,"SideKey")==0x71,"follow main binding");
+        Check((bool)Call(book,"SaveControls",draft,0x71,0x72,0x7c,160),"driver F13 binding");
+        var copy=New("OrbitBook",json,false);
+        var settings=Call(copy,"CurrentPlan","new");
+        Check((int)P(copy,"SideKey")==0x7c&&(int)P(copy,"HoldMs")==160&&((string)Call(copy,"Conflict",0x7c)).Contains("笔侧键")&&
+            (bool)F(settings,"Left")&&(bool)F(settings,"Flick")&&(int)F(settings,"RingSize")==1&&(int)F(settings,"Zone")==1,"persist side settings");
+        Check((int)F(Call(copy,"CurrentPlan","old"),"Count")==6,"preserve other layouts");
+        var cue=(FrameworkElement)New("OrbitCue");
+        var arrow=New("OrbitLayout",plan);
+        var pen=((IList)F(catalog,"All"))[0];
+        Call(cue,"Reveal");Call(cue,"PointTo",arrow,2,pen,false);Capture(cue,"flick-cue",202,62,2);
+        Call(cue,"PointTo",null,-1,pen,true);Capture(cue,"tap-cue",202,62,2);
+        Check(!cue.IsHitTestVisible&&((TextBlock)F(cue,"hint")).Text.Contains("上一支"),"pass-through confirmation");
+    }
+
     static void Geometry()
     {
         var origin=new Point(220,220);
@@ -194,6 +291,124 @@ internal static class Orbit
         Check(b!=null&&b.IsEnabled,"Missing action "+name);
         b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent,b));Pump();
     }
+    static void PenEditor(Window studio,FrameworkElement editor,Action<string,int,int> shot)
+    {
+        object wheel=F(editor,"wheel");
+        Action<string> choose=name=>{editor.UpdateLayout();Click(editor,name);editor.UpdateLayout();};
+        var center=new Point(220,220);
+        Func<int,int,bool> begin=(key,now)=>(bool)Call(editor,"BeginTrial",center,key,now);
+        Action<int,int,bool,int> sample=(x,y,up,t)=>Call(editor,"SampleTrial",new Point(220+x,220+y),up,t);
+        Func<string> message=()=>((TextBlock)F(editor,"message")).Text;
+        choose("笔侧键与划选");
+        shot("pen-off",1180,800);
+        Check((bool)F(editor,"tablet")&&!(bool)F(editor,"dirty"),"switching tabs is not a change");
+        choose("设置指引");
+        Check(F(editor,"guide")!=null&&begin(0,50),"practice while reading onboarding steps");
+        sample(0,0,false,172);
+        var guide=F(editor,"guide");
+        Check(((TextBlock)F(guide,"title")).Text.Contains("122 ms"),"hold time on guide");
+        sample(0,0,true,188);
+        Check(((TextBlock)F(guide,"detail")).Text.Contains("上一支"),"simulation tagged on guide");
+        Check(begin(0,190),"start input before focus loss in guide");
+        Call(editor,"EndTrial");
+        Check(((TextBlock)F(guide,"title")).Text.Contains("取消")&&((ScaleTransform)F(guide,"amount")).ScaleX==0,
+            "loss of focus resets input monitor");
+        choose("返回设置");Check(F(editor,"guide")==null&&!(bool)F(editor,"dirty"),"guide leaves controls intact");
+        foreach(string label in new[]{"演示轻按","演示长按","演示快划"})
+        {
+            choose(label);
+            Check((int)F(editor,"demoKind")==-1&&!(bool)P(wheel,"Training")&&!(bool)F(editor,"dirty")&&
+                !((DispatcherTimer)F(editor,"trainingTimer")).IsEnabled,"reduced motion leaves a static explanation");
+        }
+        var prefs=F(T("StudioPreferences"),"Current");
+        Set(prefs,"Motion","full");
+        foreach(int kind in new[]{0,1,2})
+        {
+            Call(editor,"PlayGesture",kind);
+            var timer=(DispatcherTimer)F(editor,"trainingTimer");
+            Check(timer.IsEnabled&&((FrameworkElement)F(editor,"trace")).IsHitTestVisible==false,"demonstration starts locally");
+            timer.Stop();
+            Call(editor,"DemoFrame",.27);
+            Check((bool)P(wheel,"Training")&&(int)F(editor,"activeBadge")==kind,"preview shows active badge");
+            Call(editor,"DemoFrame",.66);
+            if(kind==2)shot("pen-demo",1180,800);
+            var hub=(Canvas)F(wheel,"hub");
+            Check(kind==0?hub.Children[2].Opacity>0:hub.Children[2].Opacity==0,"tap restores text before trace ends");
+            Check(!hub.Children[2].IsHitTestVisible&&!((Button)F(wheel,"Next")).IsHitTestVisible,"demo never pages under trace");
+            Call(editor,"DemoFrame",1.0);
+            Check(hub.Children[2].Opacity==1&&((Button)F(wheel,"Next")).IsHitTestVisible,"restore hub after demo");
+            Check(!(bool)P(wheel,"Training")&&F(editor,"examplePress")==null&&
+                VisualTreeHelper.GetParent((FrameworkElement)F(editor,"trace"))==null,"demo releases temporary visual");
+        }
+        choose("演示手势");
+        Call(editor,"Handle",System.Windows.Input.Key.Escape,System.Windows.Input.ModifierKeys.None);
+        Check((int)F(editor,"demoKind")==-1&&!((DispatcherTimer)F(editor,"trainingTimer")).IsEnabled,"stop animation on escape");
+        Set(prefs,"Motion","reduced");
+        choose("沿用呼出键");
+        Check((int)F(editor,"sideKey")==-1&&begin(0x30020,0),"use existing chord");
+        sample(5,1,true,110);
+        Check(message().Contains("上一支")&&message().Contains("110 ms"),"tap rehearsal");
+        choose("快速划选 开");choose("长按时长 160");
+        choose("录入笔侧键");
+        Call(editor,"Handle",System.Windows.Input.Key.F12,System.Windows.Input.ModifierKeys.None);
+        Check((int)F(editor,"sideKey")==-1&&F(editor,"recorder")!=null,"reject reserved F12");
+        Call(editor,"Handle",System.Windows.Input.Key.F13,System.Windows.Input.ModifierKeys.None);
+        Check((int)F(editor,"sideKey")==0x7c&&F(editor,"recorder")==null,"independent side keyboard mapping");
+        Check((bool)Call(editor,"Handle",System.Windows.Input.Key.F13,System.Windows.Input.ModifierKeys.None)
+            &&(bool)Call(editor,"TrialRepeat",System.Windows.Input.Key.F13),"mapped key enters editor rehearsal");
+        Check((bool)Call(editor,"TrialUp",System.Windows.Input.Key.F13)&&F(editor,"trial")==null&&message().Contains("上一支"),
+            "key-up completes local tap");
+        Check(!(bool)Call(editor,"Handle",System.Windows.Input.Key.F14,System.Windows.Input.ModifierKeys.None),"unrelated key not intercepted");
+        choose("设置指引");
+        Check(begin(0x7c,10),"practice dedicated key in guide");
+        sample(0,0,true,26);
+        Check(((TextBlock)F(F(editor,"guide"),"detail")).Text.Contains("瞬时按键"),"quick pulse warns about driver");
+        Check(begin(0x7c,200),"check held driver binding");
+        sample(0,0,false,390);
+        Check(((TextBlock)F(F(editor,"guide"),"detail")).Text.Contains("长按"),"hold recognized in guide");
+        sample(140,0,true,446);
+        shot("pen-guide",1180,800);
+        Check(((TextBlock)F(F(editor,"guide"),"detail")).Text.Contains("长按"),"guide reports positive selection");
+        Call(editor,"Handle",System.Windows.Input.Key.Escape,System.Windows.Input.ModifierKeys.None);
+        Check(F(editor,"guide")==null&&(bool)F(editor,"tablet"),"escape only closes guide");
+        choose("固定首页方向");
+        Check(((string[])F(P(editor,"Plan"),"Pins")).Take(8).All(p=>p!=null),"pin displayed page");
+        choose("调整位置");
+        Check(!(bool)F(editor,"tablet")&&(bool)F(editor,"dirty"),"adjust fully pinned layout without discarding changes");
+        choose("笔侧键与划选");
+        Check(begin(0,200),"simulate with pen tip");
+        sample(520,-540,true,271);
+        Check(message().Contains("快划")&&message().Contains("71 ms")&&(int)P(wheel,"Selected")==1,"flick without menu");
+        shot("pen-dark",1180,800);
+        Check(begin(0,300),"hold to inspect");
+        sample(0,0,false,490);sample(142,0,true,550);
+        Check(message().Contains("长按")&&(int)P(wheel,"Selected")==2,"long hold");
+        Check(begin(0,610),"return stroke");
+        sample(132,0,false,636);sample(0,1,true,691);
+        Check(message().Contains("取消")&&!message().Contains("上一支"),"retract cancels");
+        Check(begin(0,900),"cancel with Escape");
+        Call(editor,"Handle",System.Windows.Input.Key.Escape,System.Windows.Input.ModifierKeys.None);
+        Check(F(editor,"trial")==null&&!(bool)P(wheel,"Training")&&!((DispatcherTimer)F(editor,"trainingTimer")).IsEnabled,"leave no training timer");
+        choose("惯用手 左手");choose("取消区 大");choose("选笔环大小 小");
+        Check(begin(0,1100),"left-hand gesture");sample(89,-90,true,1188);
+        Check((int)P(wheel,"Selected")==7,"left-hand clockwise visual mapping");
+        Call(studio,"ChooseTheme","light");
+        shot("pen-left",920,660);
+        shot("pen-small",760,520);
+        var scroll=(ScrollViewer)F(editor,"scroll");scroll.ScrollToBottom();Pump();
+        shot("pen-controls",760,520);
+        choose("长按时长 300");choose("选笔环大小 大");choose("取消区 小");
+        Check((int)F(editor,"holdMs")==300&&(int)F(P(editor,"Plan"),"RingSize")==1,"timing and size");
+        shot("pen-large",1280,860);
+        choose("停用笔侧键");
+        Check((int)F(editor,"sideKey")==0,"disable side binding");
+        choose("还原更改");
+        Check(!(bool)F(editor,"dirty")&&!(bool)F(P(editor,"Plan"),"Flick")&&!(bool)F(P(editor,"Plan"),"Left")&&
+            (int)F(editor,"holdMs")==220&&(int)F(editor,"sideKey")==0,"restore old plan and shortcuts");
+        choose("布局与键位");
+        Check(!(bool)F(editor,"tablet"),"return to layout");
+    }
+
     static void Editor(object profile)
     {
         ((IList)F(T("ProfileSync"),"Candidates")).Add(profile);
@@ -211,6 +426,7 @@ internal static class Orbit
         };
         ready();
         Call(wheel,"Indicate",2);shot("studio-dark",1180,800);
+        PenEditor(studio,editor,shot);
         Call(studio,"ChooseTheme","light");
         Call(wheel,"Indicate",1);shot("studio-light",920,660);
         shot("studio-small",760,520);
@@ -302,13 +518,28 @@ internal static class Orbit
         Check(!(bool)Call(shelf,"Record",pens[0]),"ambiguous identity");
         Check((bool)Call(shelf,"Record",pens[9])&&(bool)Call(shelf,"Record",pens[7]),"ps history");
         Check((bool)Call(shelf,"ToggleFavorite",pens[8]),"ps favorite");
-        var catalog=New("OrbitCatalog",ps);
+        var catalog=P(ps,"Catalog");
         var all=(IList)F(catalog,"All");
         Check(F(all[0],"Id")==null&&F(all[1],"Id")==null,"duplicate pin disabled");
         Check(P(catalog,"Previous")==all[9],"previous follows confirmed history");
         var plan=New("OrbitPlan");
         var order=(IList)Call(catalog,"Order",plan);
         Check(order.Count==pens.Count&&all[8]==order[0]&&all[7]==order[1]&&all[9]==order[2],"ps favorite order");
+        Check((bool)Call(shelf,"Record",pens[9])&&(bool)Call(shelf,"ToggleFavorite",pens[8]),"change shelf without reloading presets");
+        Check(P(ps,"Catalog")==catalog&&P(catalog,"Previous")==all[7]&&!(bool)F(all[8],"Favorite"),"refresh history and removed pin in cached catalog");
+        Check((bool)Call(shelf,"Record",pens[7])&&(bool)Call(shelf,"ToggleFavorite",pens[8]),"restore history and pin");
+        Check(P(ps,"Catalog")==catalog&&F(catalog,"All")==all&&P(catalog,"Previous")==all[9]&&(bool)F(all[8],"Favorite"),"no new catalog on tap");
+        for(int k=0;k<24;k++)
+        {
+            var picks=(IList)Call(P(ps,"Catalog"),"Home",plan);
+            Check(picks.Count==8&&picks.Cast<object>().SequenceEqual(order.Cast<object>().Take(8)),"fast path matches visible petals");
+        }
+        Check(!(bool)Call(T("PsBridge"),"IsCurrent",list,0u)&&!(bool)Call(T("PsBridge"),"IsCurrent",list,14u),"missing foreground or offline metadata never treated as live");
+        var bound=New("PsLibrary");
+        Set(bound,"Items",pens);
+        Call(T("PsBridge"),"Merge",bound,"OK|catalog\n画笔 2|画笔 3\n",14);
+        Check((bool)Call(T("PsBridge"),"IsCurrent",bound,14u)&&!(bool)Call(T("PsBridge"),"IsCurrent",bound,15u),
+            "cached library must belong to the current canvas process");
         Call(plan,"Assign",1,F(all[18],"Id"));Set(plan,"Source","set:组 503");
         order=(IList)Call(catalog,"Order",plan);
         Check(order.Count==11&&all[5030]==order[0]&&all[18]==order[1],"group with external pin");
@@ -353,6 +584,15 @@ internal static class Orbit
         Click(editor,"保存并应用");
         Check((string)F(Call(F(editor,"book"),"CurrentPlan","photoshop"),"Source")=="set:组 503","ps scheme saved");
         Check((int)P(F(editor,"book"),"Open")==0x20051,"ps trigger");
+        editor.UpdateLayout();Click(editor,"笔侧键与划选");editor.UpdateLayout();Click(editor,"沿用呼出键");
+        editor.UpdateLayout();Click(editor,"快速划选 开");editor.UpdateLayout();Click(editor,"惯用手 左手");
+        editor.UpdateLayout();Click(editor,"保存并应用");
+        var psKeys=F(editor,"book");
+        var saved=Call(psKeys,"CurrentPlan","photoshop");
+        Check((int)P(psKeys,"SideKey")==0x20051&&(bool)F(saved,"Flick")&&(bool)F(saved,"Left"),"save Photoshop gesture preferences");
+        Check((int)P(Call(T("OrbitBook"),"For",false),"SideKey")==0,"SAI2 retains its own controls");
+        Wait(()=>(int)P(F(editor,"wheel"),"Loading")==0,"Photoshop tablet panel samples");
+        Capture(root,"pen-ps",1160,760);
         Call(editor,"Leave");
     }
 
@@ -367,7 +607,7 @@ internal static class Orbit
             app=Assembly.LoadFrom("SAITRI.exe");
             var profile=Profile();
             var catalog=New("OrbitCatalog",profile);
-            Geometry(); Positions(catalog); Gallery(catalog);
+            Geometry(); Positions(catalog); Gallery(catalog); Tablet(catalog);
             foreach(string name in new[]{"水彩边缘肌理浓淡变化与双线笔锋自定义版本 07","Natural shading pencil - variation, low opacity 07","插画🖌画笔变体与细线明暗深浅 07","超细双线🖌尖端形状三号✍️画笔透明度选项 07"})
             {
                 foreach(bool hub in new[]{true,false})

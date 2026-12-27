@@ -12,6 +12,9 @@ namespace AtriKeys
     {
         public string Name="常用", Source="", Keys="";
         public int Count=8, Start;
+        // Zero values reproduce the 4.4 layout, including its hit area.
+        public int RingSize, Zone;
+        public bool Left, Flick;
         public string[] Pins=new string[8];
 
         internal OrbitPlan Copy()
@@ -31,9 +34,12 @@ namespace AtriKeys
             Pins[slot]=id;
         }
 
+        internal void Rotate() { Start=(Start+(Left?Count-1:1))%Count; }
+
         internal bool Valid()
         {
-            return (Count==4||Count==6||Count==8)&&Start>=0&&Start<8 && Pins!=null && Pins.Length==8 &&
+            return RingSize>=-1&&RingSize<=1&&Zone>=-1&&Zone<=1&&
+                (Count==4||Count==6||Count==8)&&Start>=0&&Start<8 && Pins!=null && Pins.Length==8 &&
                 !String.IsNullOrWhiteSpace(Name)&&Name.Length<=32&&!Name.Any(Char.IsControl)&&Keys!=null&&Source!=null;
         }
     }
@@ -41,6 +47,9 @@ namespace AtriKeys
     internal sealed class OrbitBook
     {
         internal const int SaiDefault=0x30020, PhotoshopDefault=0x20051;
+        // Follow uses the regular opener, 0 disables tap/hold, other values
+        // identify a separate keyboard shortcut emitted by the tablet driver.
+        internal const int Follow=-1, DefaultHold=220;
         internal sealed class Library
         {
             public string Scope;
@@ -49,7 +58,7 @@ namespace AtriKeys
         }
         internal sealed class Document
         {
-            public int Open,Previous;
+            public int Open,Previous,Side,HoldMs=DefaultHold;
             public List<Library> Libraries=new List<Library>();
         }
 
@@ -61,6 +70,9 @@ namespace AtriKeys
         internal string Error {get;private set;}
         internal int Open {get{return data.Open;}}
         internal int Previous {get{return data.Previous;}}
+        internal int Side {get{return data.Side;}}
+        internal int HoldMs {get{return data.HoldMs;}}
+        internal int SideKey {get{return Side==Follow?Open:Side;}}
         internal static OrbitBook Current {get{return For(DrawingApps.IsPhotoshop);}}
         internal static OrbitBook For(bool photoshop)
         {
@@ -78,7 +90,8 @@ namespace AtriKeys
             try
             {
                 var loaded=new JavaScriptSerializer().Deserialize<Document>(File.ReadAllText(path));
-                if(loaded==null||!ValidKeys(loaded.Open,loaded.Previous)||loaded.Libraries==null||
+                if(loaded==null||!ValidKeys(loaded.Open,loaded.Previous)||
+                    !ValidSide(loaded.Side,loaded.Open,loaded.Previous,loaded.HoldMs)||loaded.Libraries==null||
                     loaded.Libraries.Any(l=>l==null||l.Scope==null||l.Plans==null||l.Active<0||l.Active>=l.Plans.Count||
                         l.Plans.Any(p=>p==null||!p.Valid())))throw new InvalidDataException();
                 data=loaded;
@@ -94,19 +107,26 @@ namespace AtriKeys
 
         internal static bool ValidKeys(int trigger,int previous)
         {
-            return (trigger==0||trigger==SaiDefault||(!SaiKeyBinding.Reserved(trigger)&&(trigger>255||(trigger>=112&&trigger<=122))))
+            return (trigger==0||trigger==SaiDefault||(!SaiKeyBinding.Reserved(trigger)&&(trigger>255||(trigger>=112&&trigger<=135))))
                 &&(previous==0||(previous!=trigger&&!SaiKeyBinding.Reserved(previous)));
+        }
+
+        internal static bool ValidSide(int side,int open,int previous,int hold)
+        {
+            if(hold!=160&&hold!=DefaultHold&&hold!=300)return false;
+            if(side==Follow)return open!=0;
+            return side==0||side!=open&&side!=previous&&side!=SaiDefault&&ValidKeys(side,0);
         }
 
         internal string Conflict(int key)
         {
-            return KeyConflict(key,Open,Previous);
+            return KeyConflict(key,Open,Previous,Side);
         }
 
-        internal static string KeyConflict(int key,int open,int previous)
+        internal static string KeyConflict(int key,int open,int previous,int side)
         {
-            if(key==0||key!=open&&key!=previous)return null;
-            return ShortcutUsage.DisplayKeys(key)+" 已用于「"+(key==open?"呼出选笔环":"上一支")+"」，可在「环形选笔」中改键。";
+            if(key==0||key!=open&&key!=previous&&key!=side)return null;
+            return ShortcutUsage.DisplayKeys(key)+" 已用于「"+(key==open?"呼出选笔环":key==side?"笔侧键":"上一支")+"」，可在「环形选笔」中改键。";
         }
 
         internal Library Find(string scope)
@@ -129,12 +149,18 @@ namespace AtriKeys
 
         internal bool Save(Library l,int trigger,int previous)
         {
+            return SaveControls(l,trigger,previous,Side,HoldMs);
+        }
+
+        internal bool SaveControls(Library l,int trigger,int previous,int side,int hold)
+        {
             if(locked)return false;
+            if(!ValidSide(side,trigger,previous,hold)){Error="请检查侧键是否与其他操作重复。";return false;}
             if(!ValidKeys(trigger,previous)){Error="请为选笔和上一支设置不同的可用按键。";return false;}
             if(l.Active<0||l.Active>=l.Plans.Count||l.Plans.Any(p=>!p.Valid())||
                 l.Plans.Select(p=>p.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count()!=l.Plans.Count)
             {Error="请使用不同的方案名，每个名称最多 32 个字符。";return false;}
-            var next=new Document{Open=trigger,Previous=previous,Libraries=data.Libraries.Where(
+            var next=new Document{Open=trigger,Previous=previous,Side=side,HoldMs=hold,Libraries=data.Libraries.Where(
                 old=>!String.Equals(old.Scope,l.Scope,StringComparison.OrdinalIgnoreCase)).ToList()};
             next.Libraries.Add(new Library{Scope=l.Scope,Active=l.Active,Plans=l.Plans.Select(p=>p.Copy()).ToList()});
             try{ GuideData.WriteTextAtomically(file,new JavaScriptSerializer().Serialize(next)); }

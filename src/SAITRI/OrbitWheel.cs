@@ -22,6 +22,11 @@ namespace AtriKeys
             Stroke=SaitriWindow.Accent,StrokeThickness=2.6,StrokeStartLineCap=PenLineCap.Round,
             StrokeEndLineCap=PenLineCap.Round,IsHitTestVisible=false};
         private readonly Canvas hub=new Canvas{Width=154,Height=154};
+        private readonly System.Windows.Shapes.Path progress=new System.Windows.Shapes.Path{
+            Stroke=SaitriWindow.Accent,StrokeThickness=3.2,StrokeStartLineCap=PenLineCap.Round,
+            StrokeEndLineCap=PenLineCap.Round,IsHitTestVisible=false};
+        internal bool Training {get;private set;}
+        private readonly ScaleTransform zoneScale=new ScaleTransform(1,1,77,77);
         private readonly ScaleTransform coreScale=new ScaleTransform(1,1,77,77);
         private readonly TextBlock title,detail,pageText,caption;
         internal readonly Button Previous,Next;
@@ -159,7 +164,7 @@ namespace AtriKeys
 
         internal bool StartPractice(Point p)
         {
-            if(!editing||locked||practicing||!HasBrushes||Navigating||(p-new Point(O,O)).Length>75)return false;
+            if(!editing||locked||practicing||!HasBrushes||Navigating||(p-new Point(O,O)).Length>layout.Zone-7)return false;
             practicing=true;
             Indicate(-1);
             ShowItem();
@@ -190,7 +195,8 @@ namespace AtriKeys
             track.RenderTransform=drift;track.Opacity=0;
             Children.Add(track);
             Place(this,hub,O-77,O-77);
-            hub.RenderTransform=coreScale;
+            Children.Add(progress);
+            hub.RenderTransform=new TransformGroup{Children={zoneScale,coreScale}};
             var plate=new Border{Width=150,Height=150,BorderThickness=new Thickness(1),
                 BorderBrush=SaitriWindow.Halo,Background=SaitriWindow.Surface,CornerRadius=new CornerRadius(75)};
             Place(hub,plate,2,2);
@@ -208,14 +214,15 @@ namespace AtriKeys
                 IsHitTestVisible=false};
             Place(hub,counter,49,108);
             PreviewMouseWheel+=delegate(object s,MouseWheelEventArgs e){
+                if(Training){e.Handled=true;return;}
                 if(locked||Pages<=1)return;
                 Turn(e.Delta>0?-1:1);e.Handled=true;
             };
             MouseMove+=delegate(object s,MouseEventArgs e){
-                if(!editing||locked)return;
+                if(!editing||locked||Training)return;
                 MoveTo(e.GetPosition(this));
             };
-            MouseLeave+=delegate{if(editing)Indicate(practicing?-1:marked);};
+            MouseLeave+=delegate{if(editing&&!Training)Indicate(practicing?-1:marked);};
             LostMouseCapture+=delegate{CancelEdit();};
             MouseLeftButtonUp+=delegate(object s,MouseButtonEventArgs e){
                 if(held>=0)
@@ -227,7 +234,7 @@ namespace AtriKeys
                 else if(practicing)e.Handled=EndPractice(Hit(e.GetPosition(this),new Point(O,O)),false);
             };
             MouseLeftButtonDown+=delegate(object s,MouseButtonEventArgs e){
-                if(!editing||Pressed==null||locked||Navigating)return;
+                if(!editing||Training||Pressed==null||locked||Navigating)return;
                 Point p=e.GetPosition(this);
                 if(StartPractice(p))
                 {
@@ -271,7 +278,8 @@ namespace AtriKeys
             CancelEdit();marked=-1;
             catalog=source;plan=settings.Copy();
             editing=editor;locked=false;prompt=null;
-            layout=new OrbitLayout(plan.Count,plan.Start);
+            layout=new OrbitLayout(plan);
+            zoneScale.ScaleX=zoneScale.ScaleY=(layout.Zone-7)/75;
             var arc=new StreamGeometry();
             using(var g=arc.Open())
             {
@@ -303,15 +311,15 @@ namespace AtriKeys
         {
             CancelEdit();
             Indicate(-1);
-            plan.Start=(plan.Start+1)%layout.Count;
-            layout=new OrbitLayout(layout.Count,plan.Start);
+            plan.Rotate();
+            layout=new OrbitLayout(plan);
             foreach(var tile in tiles)tile.RotateForward();
             InvalidateVisual();
         }
 
         internal void Turn(int step)
         {
-            if(locked||Pages<=1||step==0||held>=0)return;
+            if(Training||locked||Pages<=1||step==0||held>=0)return;
             marked=-1;
             Page=(Page+Pages+step)%Pages;
             PageView(true,step);
@@ -393,6 +401,36 @@ namespace AtriKeys
             ShowItem();
         }
 
+        internal void DemoSurface(bool playing,double opacity=1)
+        {
+            // Keep only the face of the hub behind the trace. In particular
+            // the brush name and the navigation buttons must not sit under it.
+            for(int i=1;i<hub.Children.Count;i++)
+            {
+                var item=hub.Children[i];
+                item.Opacity=opacity;
+                item.IsHitTestVisible=!playing&&(item==Previous||item==Next);
+            }
+        }
+
+        internal void PracticeMeter(int hit,string label,double amount)
+        {
+            bool change=prompt!=label;
+            Training=label!=null;
+            prompt=label;
+            if(hit!=Selected)Indicate(hit);
+            else if(change&&items!=null)ShowItem();
+            if(!Training||amount<=0||!SaitriWindow.MotionEnabled){progress.Data=null;return;}
+            double radius=layout.Zone-4,angle=Math.Min(359,amount*360);
+            var arc=new StreamGeometry();
+            using(var g=arc.Open())
+            {
+                g.BeginFigure(layout.PointAt(0,radius),false,false);
+                g.ArcTo(layout.PointAt(angle,radius),new Size(radius,radius),0,angle>180,SweepDirection.Clockwise,true,false);
+            }
+            arc.Freeze();progress.Data=arc;
+        }
+
         internal void Confirm(string message)
         {
             if(locked&&message==prompt)return;
@@ -414,7 +452,7 @@ namespace AtriKeys
             title.MaxHeight=wide?34:28;
             title.Text=wide?OrbitArt.DisplayName(name,106,12.5,true):name;
             detail.Text=target!=null?(String.IsNullOrWhiteSpace(target.Group)?"画笔":target.Group):
-                editing&&!practicing?"按住圆心试选":"移向画笔后松开";
+                Training?"仅试选 · 不换笔":editing&&!practicing?"按住圆心试选":"移向画笔后松开";
             caption.Text=prompt??(target!=null?(tiles[Selected].Sample==null?"读取笔迹…":tiles[Selected].Sample.Source):
                 editing&&!practicing?(Pages>1?"滚轮翻页":"点花瓣固定"):"原地松开取消");
             if(moving)
@@ -447,7 +485,7 @@ namespace AtriKeys
             shadow.Freeze();
             dc.DrawEllipse(shadow,null,new Point(O,O+3),217,217);
             dc.DrawEllipse(OrbitArt.Solid("#EAF3F4","#111D30"),OrbitArt.Line(SaitriWindow.OutlineBrush,1),center,208,208);
-            dc.DrawEllipse(null,OrbitArt.Line(SaitriWindow.Halo,1),center,78,78);
+            dc.DrawEllipse(null,OrbitArt.Line(SaitriWindow.Halo,1),center,layout.Zone-4,layout.Zone-4);
             var marker=OrbitArt.Solid("#498685","#94BEC3");
             for(int index=0;index<layout.Count;index++)
             {

@@ -24,11 +24,20 @@ namespace AtriKeys
         internal readonly PsLibrary Library;
         internal readonly Dictionary<string,PsCatalog.Tip> Tips;
         internal readonly PsShelf Shelf;
+        private readonly OrbitCatalog catalog;
+
+        // Reuse identities and group names for the lifetime of a panel read.
+        // Only favorites and history can change without a new panel snapshot.
+        internal OrbitCatalog Catalog
+        {
+            get{catalog.SyncShelf();return catalog;}
+        }
 
         internal PsOrbit(PsLibrary library,Dictionary<string,PsCatalog.Tip> tips,PsShelf shelf)
         {
             Library=library;Tips=tips;Shelf=shelf;
             Shelf.Bind(library.Items);
+            catalog=new OrbitCatalog(this);
         }
 
         internal static async Task<PsOrbit> ReadAsync(CancellationToken token)
@@ -53,6 +62,7 @@ namespace AtriKeys
         internal readonly string Scope;
         private readonly List<OrbitBrush> recent=new List<OrbitBrush>(), favorites=new List<OrbitBrush>();
         private readonly Dictionary<string,OrbitBrush> lookup=new Dictionary<string,OrbitBrush>();
+        private int revision=-1;
 
         internal bool Demo {get{return Profile==null&&Photoshop==null;}}
 
@@ -95,16 +105,33 @@ namespace AtriKeys
             Photoshop=ps;
             Scope="photoshop";
             All=new List<OrbitBrush>(ps.Library.Items.Count);
-            var byPreset=new Dictionary<PsPreset,OrbitBrush>();
             foreach(var p in ps.Library.Items)
             {
-                var b=new OrbitBrush{Id=ps.Shelf.Reference(p),Name=p.Name,Group=p.Group,Ps=p,Favorite=ps.Shelf.IsFavorite(p)};
+                var b=new OrbitBrush{Id=ps.Shelf.Reference(p),Name=p.Name,Group=p.Group,Ps=p};
                 if(b.Id!=null)lookup[b.Id]=b;
-                All.Add(b);byPreset[p]=b;
+                All.Add(b);
             }
             Groups=All.Select(b=>b.Group).Where(g=>!String.IsNullOrEmpty(g)).Distinct().ToList();
-            favorites.AddRange(ps.Shelf.Favorites.Select(p=>byPreset[p]));
-            recent.AddRange(ps.Shelf.Recent.Select(p=>byPreset[p]));
+            SyncShelf();
+        }
+
+        internal void SyncShelf()
+        {
+            var shelf=Photoshop.Shelf;
+            if(revision==shelf.Revision)return;
+            revision=shelf.Revision;
+            foreach(var b in favorites)b.Favorite=false;
+            favorites.Clear();recent.Clear();
+            foreach(var p in shelf.Favorites)
+            {
+                var b=Resolve(shelf.Reference(p));
+                if(b!=null){b.Favorite=true;favorites.Add(b);}
+            }
+            foreach(var p in shelf.Recent)
+            {
+                var b=Resolve(shelf.Reference(p));
+                if(b!=null)recent.Add(b);
+            }
         }
 
         internal OrbitBrush Previous {get{return recent.Skip(1).FirstOrDefault();}}
@@ -115,7 +142,10 @@ namespace AtriKeys
             return key!=null&&lookup.TryGetValue(key,out b)?b:null;
         }
 
-        internal List<OrbitBrush> Order(OrbitPlan plan)
+        internal List<OrbitBrush> Order(OrbitPlan plan) {return Arrange(plan,false);}
+        internal List<OrbitBrush> Home(OrbitPlan plan) {return Arrange(plan,true);}
+
+        private List<OrbitBrush> Arrange(OrbitPlan plan,bool firstPage)
         {
             IEnumerable<OrbitBrush> source;
             if(plan.Source=="favorite")source=favorites;
@@ -150,6 +180,7 @@ namespace AtriKeys
                 if(!pinned.Add(b))continue;
                 while(slot<plan.Count&&plan.Pins[slot]!=null)slot++;
                 if(slot<plan.Count)order[slot++]=b;
+                else if(firstPage)break;
                 else order.Add(b);
             }
             return order;

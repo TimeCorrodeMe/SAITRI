@@ -37,7 +37,7 @@ namespace AtriKeys
             private readonly Grid plate;
             private readonly TextBlock message=Text("",12.5,Muted), source=Text("",12,Muted);
             private readonly TextBlock workTitle=Text("",14,Ink,true),hint=Text("",12,Muted);
-            private readonly Button save,revert;
+            private readonly Button save,revert,play;
             private readonly DispatcherTimer replay=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(110)};
             private OrbitCatalog catalog;
             private OrbitBook.Library draft;
@@ -45,7 +45,7 @@ namespace AtriKeys
             private CancellationTokenSource read;
             private readonly OrbitSample.Cache samples=new OrbitSample.Cache();
             private CancellationTokenSource thumbnails;
-            private int trigger,previous;
+            private int trigger,previous,sideKey,holdMs;
             private bool dirty,inside;
             internal bool Unsaved {get{return dirty&&catalog!=null&&!catalog.Demo;}}
             private Action back;
@@ -87,7 +87,7 @@ namespace AtriKeys
                     if(stage.ActualWidth>1&&stage.ActualHeight>1)plate.Clip=new RectangleGeometry(new Rect(plate.RenderSize),15,15);
                 };
                 var top=new DockPanel{Margin=new Thickness(18,15,14,0)};
-                var play=ActionButton("重播动效","replay",90,Replay);
+                play=ActionButton("重播动效","replay",90,Replay);
                 DockPanel.SetDock(play,Dock.Right);top.Children.Add(play);
                 var mark=GuideIcons.Get("work-kit",Accent,19);
                 DockPanel.SetDock(mark,Dock.Left);top.Children.Add(mark);
@@ -97,19 +97,21 @@ namespace AtriKeys
                 wheel.Rehearsed=b=>Tell(b==null?"已取消试选。":
                     "试选「"+b.Name+"」  ·  仅预览，未更换画笔。");
                 var preview=new Viewbox{Child=wheel,MaxWidth=528,MaxHeight=528,Stretch=Stretch.Uniform,
+                    RenderTransform=zoom,RenderTransformOrigin=new Point(.5,.5),
                     Margin=new Thickness(4,1,4,0)};
                 preview.SizeChanged+=delegate{wheel.Compact=Math.Min(preview.ActualWidth,preview.ActualHeight)<365;};
                 AddAt(plate,preview,1);
                 hint.TextAlignment=TextAlignment.Center;
                 hint.TextWrapping=TextWrapping.Wrap;
                 hint.Margin=new Thickness(10,0,10,17);AddAt(plate,hint,2);
+                BuildPracticeBar();WireTrial();
                 replay.Tick+=delegate{replay.Stop();if(catalog!=null)wheel.Bind(catalog,Plan,true,true);};
                 content.Children.Add(stage);
                 scroll=new ScrollViewer{Content=options,Focusable=false,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
                     HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
                 options.Margin=new Thickness(17,4,17,14);
                 var side=new Border{Background=Surface,BorderBrush=Frame,BorderThickness=new Thickness(1),
-                    CornerRadius=new CornerRadius(14),Child=scroll};
+                    CornerRadius=new CornerRadius(14),Child=TabletTabs()};
                 Grid.SetColumn(side,1);content.Children.Add(side);
                 AddAt(this,content,1);
 
@@ -127,7 +129,8 @@ namespace AtriKeys
                     header.Margin=new Thickness(0,0,0,shortView?7:17);
                     top.Margin=new Thickness(18,shortView?5:15,14,0);
                     footer.Margin=new Thickness(1,shortView?8:16,0,0);
-                    hint.Visibility=shortView?Visibility.Collapsed:Visibility.Visible;
+                    hint.Visibility=shortView||tablet?Visibility.Collapsed:Visibility.Visible;
+                    practiceHint.Visibility=ActualHeight<498?Visibility.Collapsed:Visibility.Visible;
                     options.Margin=new Thickness(small?12:18,4,small?12:18,14);
                     stage.Margin=new Thickness(0,0,small?10:16,0);
                 };
@@ -181,14 +184,15 @@ namespace AtriKeys
             private void Replay()
             {
                 if(catalog==null)return;
-                replay.Stop();
+                if(TestPage){PlayGesture(Plan.Flick?2:1);return;}
+                EndTrial();replay.Stop();
                 if(!MotionEnabled){Tell("已关闭界面动效，可在设置中开启。");return;}
                 wheel.Fold();replay.Start();
             }
 
             internal void Leave()
             {
-                inside=false;
+                EndTrial();inside=false;
                 if(read!=null){read.Cancel();read=null;}
                 EndSamples();
                 CloseMenu();StopRecording();replay.Stop();
@@ -230,7 +234,7 @@ namespace AtriKeys
                         }
                         finally{if(read==job)read=null;job.Dispose();}
                     }
-                    Present(list==null||list.Library.Items.Count==0?new OrbitCatalog():new OrbitCatalog(list));
+                    Present(list==null||list.Library.Items.Count==0?new OrbitCatalog():list.Catalog);
                 }
                 else
                 {
@@ -252,13 +256,13 @@ namespace AtriKeys
                 if(book.Error!=null)Tell(book.Error,true);
                 else if(catalog.Demo)Tell(ps?"当前为示例。打开 Photoshop 后可刷新画笔。":
                     "当前为示例。请在画笔管理中选择 SAI2 画笔库。");
-                else Tell(keep?"保留了未应用的更改。":"在画布按住快捷键，移向画笔后松开。");
+                else Tell(keep?"保留了未应用的更改。":tablet?TrialHint():"在画布按住快捷键，移向画笔后松开。");
             }
 
             private void Revert()
             {
                 draft=book.Draft(catalog.Scope);
-                trigger=book.Open;previous=book.Previous;dirty=false;
+                trigger=book.Open;previous=book.Previous;sideKey=book.Side;holdMs=book.HoldMs;dirty=false;
                 if(catalog.Demo)Plan.Name="示例画笔";
             }
 
@@ -270,8 +274,9 @@ namespace AtriKeys
 
             private void Draw(bool animate)
             {
-                replay.Stop();
+                EndTrial();replay.Stop();
                 wheel.Bind(catalog,Plan,true,animate);
+                FitGesturePreview();
                 workTitle.Text=Plan.Name;workTitle.ToolTip=Plan.Name;
                 hint.Text=wheel.HasBrushes?"按住圆心试选    ·    点选固定    ·    首页拖动换位"+(wheel.Pages>1?"    ·    滚轮翻页":""):
                     "当前没有画笔，点空位添加或更换画笔集";
@@ -383,8 +388,11 @@ namespace AtriKeys
 
             private void BackTo(Action go,string name)
             {
-                EndSamples();
-                CloseMenu();StopRecording();options.Children.Clear();back=go;
+                EndTrial();EndSamples();
+                CloseMenu();StopRecording();options.Children.Clear();back=go;guide=null;
+                ((Border)tabs.Parent).Visibility=go==null?Visibility.Visible:Visibility.Collapsed;
+                if(go!=null)practiceBar.Visibility=Visibility.Collapsed;
+                LabelReplay();
                 scroll.ScrollToHome();
                 save.IsEnabled=catalog!=null&&!catalog.Demo&&read==null;
                 if(go!=null)
@@ -403,6 +411,8 @@ namespace AtriKeys
                 BackTo(null,null);
                 slot=-1;
                 wheel.Mark(-1);
+                UpdateTabs();
+                if(tablet){TabletOptions();return;}
                 Section("工作方案");
                 var head=new DockPanel();
                 var add=ActionButton("新建工作方案","add",32,()=>NamePlan(true),false,true);
@@ -429,7 +439,7 @@ namespace AtriKeys
                     sizes.Children.Add(b);
                 }
                 var rotate=ActionButton("顺时针旋转一格","orbit-turn",32,delegate{
-                    Plan.Start=(Plan.Start+1)%Plan.Count;
+                    Plan.Rotate();
                     if(replay.IsEnabled){Edit(false);return;}
                     wheel.RotateForward();dirty=true;revert.IsEnabled=true;
                     Tell(catalog.Demo?"已旋转示例布局。":"已顺时针旋转一格，保存后生效。");
