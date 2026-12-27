@@ -30,8 +30,17 @@ foreach ($name in $notices) { Copy-Item -LiteralPath "$assets\$name" -Destinatio
 $guide = [IO.File]::ReadAllText("$PSScriptRoot\docs\使用说明.txt")
 if (!$guide.Contains('@VERSION@')) { throw 'Missing version token in guide.' }
 [IO.File]::WriteAllText("$stage\使用说明.txt", $guide.Replace('@VERSION@',$identity), [Text.UTF8Encoding]::new($true))
-Add-Type -AssemblyName System.IO.Compression.FileSystem
-[IO.Compression.ZipFile]::CreateFromDirectory($stage, "$work\$portable", [IO.Compression.CompressionLevel]::Optimal, $true)
+Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+# Windows PowerShell 5.1 can default to backslashes. Both readers expect SAITRI/<file>.
+$archive = [IO.Compression.ZipFile]::Open("$work\$portable", [IO.Compression.ZipArchiveMode]::Create)
+try {
+    foreach ($source in [IO.Directory]::EnumerateFiles($stage)) {
+        $entryName = 'SAITRI/' + [IO.Path]::GetFileName($source)
+        [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $source, $entryName, [IO.Compression.CompressionLevel]::Optimal)
+    }
+} finally {
+    $archive.Dispose()
+}
 # The installer embeds the same portable archive that will ship beside it.
 & "$PSScriptRoot\tools\installer\Build.ps1" -PortableZip "$work\$portable" -OutputDirectory $work
 if ((Get-Item -LiteralPath "$work\$setup").VersionInfo.ProductVersion -cne $identity) {
