@@ -9,7 +9,7 @@ using System.Windows.Threading;
 
 namespace AtriKeys
 {
-    internal sealed class SaiShortcutInput : IDisposable
+    internal sealed partial class SaiShortcutInput : IDisposable
     {
         private const uint ForegroundEvent = 3;
         private const uint ObjectCreate = 0x8000, ObjectFocus = 0x8005;
@@ -213,6 +213,7 @@ namespace AtriKeys
         {
             var next=PhotoshopCanvas(drawingWindow,drawingThread,drawingProcess);
             if (next==photoshopCanvas) return;
+            unchecked { actionEpoch++; }
             photoshop.Cancel();
             Array.Clear(held,0,held.Length);
             photoshopCanvas=next;
@@ -274,6 +275,7 @@ namespace AtriKeys
             if (held[key] == down) return;
             held[key] = down;
             if (!down || (key >= 0xA0 && key <= 0xA5) || key == 0x5B || key == 0x5C) return;
+            unchecked { actionEpoch++; }
             int chord = key;
             if (held[0xA2] || held[0xA3]) chord |= 1 << 16;
             if (held[0xA4] || held[0xA5]) chord |= 1 << 17;
@@ -307,6 +309,7 @@ namespace AtriKeys
 
         private void StopReceiving()
         {
+            unchecked { actionEpoch++; }
             photoshop.Cancel();
             photoshopCanvas=IntPtr.Zero;
             drawingThread=drawingProcess=0;

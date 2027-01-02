@@ -34,6 +34,15 @@ finally {
     Pop-Location
 }
 
+# Optional ES3 bridge fixtures. Building and running SATRI never requires Node.
+$node = Get-Command node.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+if ($node) {
+    & $node.Source "$PSScriptRoot\StrokeBridge.js" | Tee-Object -FilePath "$folder\stroke.txt"
+    if ($LASTEXITCODE -ne 0) { throw "Photoshop stroke fixture failed. See $folder\stroke.txt" }
+} else {
+    Write-Host 'Skipped optional Photoshop script fixture (Node.js unavailable).'
+}
+
 $gallery = [IO.Directory]::CreateDirectory((Join-Path $folder 'gallery')).FullName
 Copy-Item -LiteralPath $product -Destination (Join-Path $gallery 'SAITRI.exe')
 $runner = Join-Path $gallery 'PsGalleryTests.exe'

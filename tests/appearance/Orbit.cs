@@ -11,7 +11,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
-internal static class Orbit
+internal static partial class Orbit
 {
     const BindingFlags I=BindingFlags.Public|BindingFlags.NonPublic|BindingFlags.Instance;
     const BindingFlags S=BindingFlags.Public|BindingFlags.NonPublic|BindingFlags.Static;
@@ -69,6 +69,11 @@ internal static class Orbit
             Set(pen,"Parameters",new Dictionary<string,string>((Dictionary<string,string>)F(recipes[n],"controls")));
             brush.Add(pen);
         }
+        var tools=(IList)F(profile,"Tools");
+        foreach(var p in brush)tools.Add(p);
+        var eraser=New("SaiTool");
+        Set(eraser,"Kind","eraser");Set(eraser,"Id",851);Set(eraser,"TargetId",851);
+        Set(eraser,"Name","测试橡皮");Set(eraser,"Group","普通图层");tools.Add(eraser);
         Set(brush[11],"Name","浅色调子叠加与细节修饰超长测试");
         return profile;
     }
@@ -427,6 +432,7 @@ internal static class Orbit
         ready();
         Call(wheel,"Indicate",2);shot("studio-dark",1180,800);
         PenEditor(studio,editor,shot);
+        StrokeEditor(editor,shot);
         Call(studio,"ChooseTheme","light");
         Call(wheel,"Indicate",1);shot("studio-light",920,660);
         shot("studio-small",760,520);
@@ -522,6 +528,9 @@ internal static class Orbit
         var all=(IList)F(catalog,"All");
         Check(F(all[0],"Id")==null&&F(all[1],"Id")==null,"duplicate pin disabled");
         Check(P(catalog,"Previous")==all[9],"previous follows confirmed history");
+        var erasers=(IList)F(catalog,"Erasers");
+        Check(erasers.Count==1&&(string)F(erasers[0],"Id")=="native:eraser"&&all.Count==pens.Count,
+            "native Photoshop eraser outside preset numbering");
         var plan=New("OrbitPlan");
         var order=(IList)Call(catalog,"Order",plan);
         Check(order.Count==pens.Count&&all[8]==order[0]&&all[7]==order[1]&&all[9]==order[2],"ps favorite order");
@@ -608,6 +617,7 @@ internal static class Orbit
             var profile=Profile();
             var catalog=New("OrbitCatalog",profile);
             Geometry(); Positions(catalog); Gallery(catalog); Tablet(catalog);
+            StrokePlans(catalog);MeasureGestures();SingleStroke();
             foreach(string name in new[]{"水彩边缘肌理浓淡变化与双线笔锋自定义版本 07","Natural shading pencil - variation, low opacity 07","插画🖌画笔变体与细线明暗深浅 07","超细双线🖌尖端形状三号✍️画笔透明度选项 07"})
             {
                 foreach(bool hub in new[]{true,false})

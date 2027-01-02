@@ -196,17 +196,7 @@ namespace AtriKeys
         }
 
         private static string PsGroupName(PsPreset item){return String.IsNullOrWhiteSpace(item.Group)?"未分组":item.Group;}
-        private static string PsToolName(PsPreset item)
-        {
-            switch(item.Tool)
-            {
-                case "eraserTool":return "橡皮擦";
-                case "smudgeTool":return "涂抹";
-                case "wetBrushTool":return "混合器画笔";
-                case "pencilTool":return "铅笔";
-                default:return "画笔";
-            }
-        }
+        private static string PsToolName(PsPreset item){return PsBridge.ToolName(item.Tool);}
         private static string PsSize(PsPreset pen){return pen.Size>0?pen.Size.ToString("0.#")+" px":"";}
         private void ShowPsGroups()
         {

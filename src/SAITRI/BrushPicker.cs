@@ -14,7 +14,7 @@ namespace AtriKeys
 {
     // A non-activating palette. Only the focus-checked WM_HOTKEY starts a
     // gesture. No keyboard or mouse hook is needed to follow its release.
-    internal sealed class BrushPicker : SaitriWindow
+    internal sealed partial class BrushPicker : SaitriWindow
     {
         private const int ExtendedStyle=-20,PassThrough=0x20;
         private static string conflict;
@@ -88,8 +88,11 @@ namespace AtriKeys
             banner=new Border{Margin=new Thickness(5),Padding=new Thickness(14,6,14,6),Child=status,
                 Background=Surface,BorderBrush=OutlineBrush,BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(13)};
             tick.Tick+=Track;
-            dismiss.Tick+=delegate{Cancel();};
-            Closed+=delegate{closed=true;};
+            dismiss.Tick+=delegate{
+                if(stroke!=null){dismiss.Stop();if(IsVisible)Hide();}
+                else Cancel();
+            };
+            Closed+=delegate{closed=true;DropLoan();};
         }
 
         // Populate the hidden window's WPF template once the painter is idle.
@@ -130,6 +133,14 @@ namespace AtriKeys
             return ProfileSync.Candidates.Count==1 ? ProfileSync.Candidates[0] : null;
         }
 
+        private static int PulseLimit(OrbitBook book)
+        {
+            var library=DrawingApps.IsSai?Library():null;
+            string scope=DrawingApps.IsSai?(library==null?null:library.SettingsPath):"photoshop";
+            var tuning=scope==null?null:book.CurrentPlan(scope).Tuning;
+            return tuning==null?book.HoldMs:tuning.Hold;
+        }
+
         private bool Down(int key) { return down(key); }
 
         private int Modifiers()
@@ -147,7 +158,7 @@ namespace AtriKeys
                 // Some tablet drivers deliver both edges in a single turn.
                 // Never accept an old queued notification as a fresh tap.
                 if(!mapped||Down(trigger&255)||(Modifiers()&~trigger)!=0||
-                    (uint)unchecked(Environment.TickCount-GetMessageTime())>=book.HoldMs)return;
+                    (uint)unchecked(Environment.TickCount-GetMessageTime())>=PulseLimit(book))return;
                 back=true;
             }
             Cancel();side=mapped;
@@ -210,6 +221,7 @@ namespace AtriKeys
             var scaleFactor=NativeHost.MonitorScale(area,new WindowInteropHelper(this).EnsureHandle());
             units=press.Layout.Fit(new Rect(area.X,area.Y,area.Width,area.Height),
                 new Point(anchor.X,anchor.Y),scaleFactor).Width/OrbitLayout.Side;
+            if(plan.Tuning!=null)units=scaleFactor*press.Layout.Diameter/OrbitLayout.Side;
             if(press.State==OrbitPress.Mode.Ring)ShowRing();
             else if(IsVisible)Hide();
         }
@@ -274,6 +286,7 @@ namespace AtriKeys
             }
             cueSlot=slot;
             cue.PointTo(layout,slot,choice,applied);
+            if(!applied&&plan!=null&&plan.Temporary(slot,choice))cue.BorrowHint();
             if(applied)
             {
                 cue.Dismiss();
@@ -363,12 +376,19 @@ namespace AtriKeys
                 }
                 choice=fast?home[gesture.Locked]:wheel.Item(gesture.Locked);
             }
+            bool once=!previous&&(fast||wheel.Page==0)&&plan.Temporary(gesture.Locked,choice);
             bool feedback=fast||previous&&side;
             bool left=plan.Left;
             var compass=fast?press.Layout:null;
             int target=fast?gesture.Locked:-1;
-            Finish();
+            if(once)Cancel();else Finish();
             if(choice==null||root!=input.PickerCanvas)return;
+            if(once)
+            {
+                await StartLoan(entry,choice,left);
+                return;
+            }
+            if(choice.Eraser)return;
             switching=true;
             try
             {
@@ -421,6 +441,7 @@ namespace AtriKeys
 
         internal void Cancel()
         {
+            DropLoan();
             tick.Stop();dismiss.Stop();
             if(load!=null){load.Cancel();load=null;}
             reading=false;catalog=null;gesture=null;canvas=IntPtr.Zero;

@@ -30,6 +30,7 @@ namespace AtriKeys
                 {
                     items.Clear();queue.Clear();since=Environment.TickCount;
                 }
+                if(brush.Eraser)return Task.FromResult(new OrbitSample{Source="橡皮擦工具"});
                 object key=brush.Identity;
                 Task<OrbitSample> pending;
                 if(items.TryGetValue(key,out pending)&&pending.Status==TaskStatus.RanToCompletion)return pending;

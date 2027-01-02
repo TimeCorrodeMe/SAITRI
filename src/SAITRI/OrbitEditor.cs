@@ -93,7 +93,8 @@ namespace AtriKeys
                 DockPanel.SetDock(mark,Dock.Left);top.Children.Add(mark);
                 workTitle.Margin=new Thickness(8,0,5,0);top.Children.Add(workTitle);
                 plate.Children.Add(top);
-                wheel.Pressed=ShowPins;wheel.Swapped=Swap;
+                wheel.Pressed=at=>{if(loanList)EditLoan(at);else ShowPins(at);};
+                wheel.Swapped=Swap;
                 wheel.Rehearsed=b=>Tell(b==null?"已取消试选。":
                     "试选「"+b.Name+"」  ·  仅预览，未更换画笔。");
                 var preview=new Viewbox{Child=wheel,MaxWidth=528,MaxHeight=528,Stretch=Stretch.Uniform,
@@ -184,6 +185,12 @@ namespace AtriKeys
             private void Replay()
             {
                 if(catalog==null)return;
+                if(loanList&&loanDemo!=null)
+                {
+                    if(MotionEnabled)loanDemo.Play();
+                    else Tell("已关闭动效。可按住右侧的笔迹试擦一笔。");
+                    return;
+                }
                 if(TestPage){PlayGesture(Plan.Flick?2:1);return;}
                 EndTrial();replay.Stop();
                 if(!MotionEnabled){Tell("已关闭界面动效，可在设置中开启。");return;}
@@ -192,6 +199,7 @@ namespace AtriKeys
 
             internal void Leave()
             {
+                CloseTuning();
                 EndTrial();inside=false;
                 if(read!=null){read.Cancel();read=null;}
                 EndSamples();
@@ -278,10 +286,15 @@ namespace AtriKeys
                 wheel.Bind(catalog,Plan,true,animate);
                 FitGesturePreview();
                 workTitle.Text=Plan.Name;workTitle.ToolTip=Plan.Name;
+                UpdateHint();
+                save.IsEnabled=!catalog.Demo&&read==null&&tuning==null;
+                revert.IsEnabled=dirty;
+            }
+
+            private void UpdateHint()
+            {
                 hint.Text=wheel.HasBrushes?"按住圆心试选    ·    点选固定    ·    首页拖动换位"+(wheel.Pages>1?"    ·    滚轮翻页":""):
                     "当前没有画笔，点空位添加或更换画笔集";
-                save.IsEnabled=!catalog.Demo&&read==null;
-                revert.IsEnabled=dirty;
             }
 
             private void Edit(bool animate=false)
@@ -388,6 +401,8 @@ namespace AtriKeys
 
             private void BackTo(Action go,string name)
             {
+                CloseTuning();
+                if(loanList){loanList=false;loanDemo=null;wheel.HomeOnly=false;UpdateHint();}
                 EndTrial();EndSamples();
                 CloseMenu();StopRecording();options.Children.Clear();back=go;guide=null;
                 ((Border)tabs.Parent).Visibility=go==null?Visibility.Visible:Visibility.Collapsed;
@@ -412,6 +427,8 @@ namespace AtriKeys
                 slot=-1;
                 wheel.Mark(-1);
                 UpdateTabs();
+                FitGesturePreview();
+                StrokeActions();
                 if(tablet){TabletOptions();return;}
                 Section("工作方案");
                 var head=new DockPanel();

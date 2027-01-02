@@ -9,11 +9,11 @@ namespace AtriKeys
     internal sealed class OrbitBrush
     {
         internal string Id,Name,Group;
-        internal bool Favorite;
+        internal bool Favorite,Eraser;
         internal SaiTool Sai;
         internal PsPreset Ps;
         internal BrushStudy Example;
-        internal object Identity {get{return (object)Sai??(object)Ps??Example;}}
+        internal object Identity {get{return (object)Sai??(object)Ps??(object)Example??this;}}
     }
 
     // The gallery and the floating palette share one confirmed Photoshop
@@ -58,6 +58,14 @@ namespace AtriKeys
         internal readonly SaiProfile Profile;
         internal readonly PsOrbit Photoshop;
         internal readonly List<OrbitBrush> All;
+        // Native erasers belong only to explicitly borrowed slots. In
+        // particular, adding one must not reorder anyone's existing wheel.
+        internal readonly List<OrbitBrush> Erasers=new List<OrbitBrush>();
+        private void AddEraser(string id,string name,string group,SaiTool tool)
+        {
+            var b=new OrbitBrush{Id=id,Name=name,Group=group,Sai=tool,Eraser=true};
+            Erasers.Add(b);lookup[id]=b;
+        }
         internal readonly List<string> Groups;
         internal readonly string Scope;
         private readonly List<OrbitBrush> recent=new List<OrbitBrush>(), favorites=new List<OrbitBrush>();
@@ -70,6 +78,7 @@ namespace AtriKeys
         // These are bundled studies only. They are never sent to the host.
         internal OrbitCatalog()
         {
+            AddEraser("example:eraser","橡皮擦","示例工具",null);
             Scope="preview";Groups=new List<string>();
             All=new List<OrbitBrush>();
             foreach(int i in new[]{14,15,22,16,19,20,23,17,13,18,21,24})
@@ -84,6 +93,8 @@ namespace AtriKeys
         {
             Profile=profile;
             Scope=profile.SettingsPath;
+            foreach(var t in profile.Tools.Where(p=>p.Kind=="eraser"))
+                AddEraser("erase:"+t.Id+":"+t.TargetId,t.Name,t.Group,t);
             Groups=BrushShelf.Names(profile);
             All=new List<OrbitBrush>(profile.Brushes.Count);
             var byTool=new Dictionary<SaiTool,OrbitBrush>();
@@ -104,6 +115,7 @@ namespace AtriKeys
         {
             Photoshop=ps;
             Scope="photoshop";
+            AddEraser("native:eraser","橡皮擦","Photoshop 工具",null);
             All=new List<OrbitBrush>(ps.Library.Items.Count);
             foreach(var p in ps.Library.Items)
             {

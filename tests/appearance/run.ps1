@@ -19,6 +19,7 @@ foreach ($suite in 'Appearance','AnnualActivity','ShortcutCatalog','SaiKeyEditor
     foreach ($name in 'WindowsBase','PresentationCore','PresentationFramework','UIAutomationTypes') {
         $flags += "/reference:$fw\WPF\$name.dll"
     }
+    if ($suite -eq 'Orbit') { $flags += "$PSScriptRoot\StrokeTests.cs" }
     & "$fw\csc.exe" @flags "$PSScriptRoot\$suite.cs"
     if ($LASTEXITCODE -ne 0) { throw "Could not compile $suite tests." }
     Copy-Item -LiteralPath $Exe -Destination "$target\SAITRI.exe"

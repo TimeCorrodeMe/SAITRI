@@ -52,7 +52,20 @@ namespace AtriKeys
         }
         private string prompt;
         internal int Page {get;private set;}
-        internal int Pages {get{return items==null?1:Math.Max(1,(items.Count+layout.Count-1)/layout.Count);}}
+        private bool homeOnly;
+        internal bool HomeOnly
+        {
+            set
+            {
+                if(value==homeOnly)return;
+                if(value&&Page!=0)Turn(-Page);
+                homeOnly=value;
+                Previous.Visibility=Next.Visibility=Pages>1?Visibility.Visible:Visibility.Hidden;
+                pageText.Text=Pages>1?(Page+1)+" / "+Pages:"";
+                if(items!=null)ShowItem();
+            }
+        }
+        internal int Pages {get{return items==null||homeOnly?1:Math.Max(1,(items.Count+layout.Count-1)/layout.Count);}}
         internal int Selected {get;private set;}
         internal int Loading {get;private set;}
         internal bool HasBrushes {get{return items!=null&&items.Any(b=>b!=null);}}
@@ -95,7 +108,7 @@ namespace AtriKeys
             if(sample==null||sample.Mask==null)
             {
                 carryMark.Background=null;carryMark.OpacityMask=null;
-                carryMark.Child=GuideIcons.Get("brush",SaitriWindow.Surface,16);
+                carryMark.Child=GuideIcons.Get(held>=0&&Item(held)!=null&&Item(held).Eraser?"one-eraser":"brush",SaitriWindow.Surface,16);
                 return;
             }
             carryMark.Child=null;carryMark.Background=SaitriWindow.Surface;
@@ -338,6 +351,8 @@ namespace AtriKeys
                 int i=Page*layout.Count+slot;
                 var item=i<items.Count?items[i]:null;
                 var tile=new OrbitPetal(layout,slot,item,Page==0&&plan.Pins[slot]!=null,editing);
+                tile.Borrow=Page==0&&plan.Temporary(slot,item);
+                if(tile.Borrow)AutomationProperties.SetName(tile,item.Name+" · 临时用一笔");
                 if(compact)tile.ResizeCaption(true);
                 petals.Children.Add(tile);
                 tiles.Add(tile);
@@ -455,6 +470,11 @@ namespace AtriKeys
                 Training?"仅试选 · 不换笔":editing&&!practicing?"按住圆心试选":"移向画笔后松开";
             caption.Text=prompt??(target!=null?(tiles[Selected].Sample==null?"读取笔迹…":tiles[Selected].Sample.Source):
                 editing&&!practicing?(Pages>1?"滚轮翻页":"点花瓣固定"):"原地松开取消");
+            if(prompt==null&&target!=null&&Page==0&&plan.Temporary(Selected,target))
+            {
+                detail.Text="临时用一笔";
+                caption.Text="抬笔回到原工具";
+            }
             if(moving)
             {
                 detail.Text="正在移动 "+(held+1)+" 号位";

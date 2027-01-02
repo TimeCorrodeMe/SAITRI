@@ -72,7 +72,7 @@ namespace AtriKeys
         private static Dictionary<string,Part[]> ReadSheets()
         {
             var icons = new Dictionary<string,Part[]>();
-            foreach (string sheet in new[]{"Navigation","Tools","Actions","Orbit","Pen"})
+            foreach (string sheet in new[]{"Navigation","Tools","Actions","Orbit","Pen","Stroke"})
             {
                 var svg = new XmlDocument();
                 using (var stream = typeof(MotionIcon).Assembly.GetManifestResourceStream(
@@ -148,6 +148,21 @@ namespace AtriKeys
             BeginAnimation(ProgressProperty,IsVisible && SaitriWindow.MotionEnabled && distance > .001
                 ? new DoubleAnimation(from,target,TimeSpan.FromMilliseconds((active ? 220 : 180)*distance)) {
                     FillBehavior = FillBehavior.Stop } : null);
+        }
+
+        // Petals draw the same Illustrator paths directly into their retained
+        // visual without adding a control or an input target to the wheel.
+        internal static void Stamp(DrawingContext dc,string name,Point center,double size,Brush ink)
+        {
+            dc.PushTransform(new TranslateTransform(center.X-size*.5,center.Y-size*.5));
+            dc.PushTransform(new ScaleTransform(size/24,size/24));
+            foreach(var part in Library[name])
+            {
+                var pen=part.Weight==0?null:new Pen(ink,part.Weight*(size<=18?1.14:1)){
+                    StartLineCap=PenLineCap.Round,EndLineCap=PenLineCap.Round,LineJoin=PenLineJoin.Round};
+                part.Draw(dc,0,ink,pen);
+            }
+            dc.Pop();dc.Pop();
         }
 
         protected override void OnRender(DrawingContext dc)

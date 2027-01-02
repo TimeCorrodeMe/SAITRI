@@ -198,13 +198,21 @@ namespace AtriKeys
                 var timing=Segments("长按时长",new[]{"160","220","300"},holdMs==160?0:holdMs==220?1:2,
                     i=>Tune(()=>holdMs=new[]{160,220,300}[i]),146);
                 timing.ToolTip="按住多久展开选笔环，单位为毫秒。侧键和快速划选共用。";
-                TabletLine("长按 (ms)","pen-hold",timing);
+                if(Plan.Tuning==null)TabletLine("长按 (ms)","pen-hold",timing);
+                else
+                {
+                    TabletLine("长按展开","pen-hold",Nudge("长按时长",0,Plan.Tuning));
+                    TabletLine("快划距离","pen-reach",Nudge("快划距离",1,Plan.Tuning));
+                    TabletLine("轻按容错","pen-steady",Nudge("轻按容错",2,Plan.Tuning));
+                    options.Children.Add(ActionButton("恢复原始手感","undo",double.NaN,ClearTuning));
+                }
 
                 options.Children.Add(new Border{Height=1,Background=Frame,Margin=new Thickness(0,10,0,10)});
                 TabletLine("快速划选","pen-flick",Segments("快速划选",new[]{"关","开"},Plan.Flick?1:0,
                     i=>Tune(()=>Plan.Flick=i==1),100));
                 Block(Plan.Flick?"划向首页画笔，松开选用。回到起点取消。":
                     "开启后，按键短划即可换笔，无需等选笔环展开。");
+                if(Plan.Flick&&mapped==0&&trigger==0)Block("请设置呼出键或单独录入笔侧键，以便在画布上快划。",true);
                 if(Plan.Flick)
                 {
                     int pinned=Plan.Pins.Take(Plan.Count).Count(p=>p!=null);
@@ -218,7 +226,7 @@ namespace AtriKeys
                 var choices=new[]{"小","标准","大"};
                 TabletLine("环大小","orbit-size",Segments("选笔环大小",choices,Plan.RingSize+1,i=>Tune(()=>Plan.RingSize=i-1),146));
                 var zone=Segments("取消区",choices,Plan.Zone+1,i=>Tune(()=>Plan.Zone=i-1),146);
-                zone.ToolTip="取消区越大，触发快划需要移动的距离越长。";
+                zone.ToolTip=Plan.Tuning==null?"取消区越大，触发快划需要移动的距离越长。":"已校准快划距离，取消区仅影响展开后的选笔环。";
                 TabletLine("取消区","orbit-zone",zone);
                 Line("惯用手",Segments("惯用手",new[]{"左手","右手"},Plan.Left?0:1,i=>Tune(()=>Plan.Left=i==0,true),146));
             }

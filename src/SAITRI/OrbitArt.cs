@@ -144,6 +144,7 @@ namespace AtriKeys
         internal readonly OrbitBrush Brush;
         internal OrbitSample Sample {get;private set;}
         internal bool Selected {get;private set;}
+        internal bool Borrow;
         private ImageBrush silhouette;
         private FormattedText title;
         private readonly string caption;
@@ -233,7 +234,9 @@ namespace AtriKeys
             var mark=layout.PointAt(angle,188);
             dc.PushClip(shape);
             dc.PushTransform(upright);
-            if(silhouette!=null)
+            if(Brush!=null&&Brush.Eraser)
+                MotionIcon.Stamp(dc,"one-eraser",new Point(center.X,center.Y-11),28,ink);
+            else if(silhouette!=null)
             {
                 double w=layout.Count==8?79:92;
                 var rect=new Rect(center.X-w/2,center.Y-26,w,30);
@@ -247,7 +250,13 @@ namespace AtriKeys
             title.SetForegroundBrush(ink);
             dc.DrawText(title,new Point(center.X-title.MaxTextWidth/2,center.Y+(Brush==null?-9:7)));
             dc.Pop();dc.Pop();
-            if(pinned)OrbitArt.Star(dc,mark,5.6,Selected?ink:OrbitArt.Solid("#B16825","#FFD297"));
+            if(Borrow)
+            {
+                var at=layout.PointAt(angle,185);
+                dc.DrawEllipse(Selected?SaitriWindow.OnPrimary:OrbitArt.Solid("#D6EDEA","#294C53"),null,at,10.2,10.2);
+                MotionIcon.Stamp(dc,"one-stroke",at,16,Selected?SaitriWindow.Primary:SaitriWindow.Accent);
+            }
+            else if(pinned)OrbitArt.Star(dc,mark,5.6,Selected?ink:OrbitArt.Solid("#B16825","#FFD297"));
             else if(Brush!=null&&Brush.Favorite)dc.DrawEllipse(OrbitArt.Solid("#B76D28","#FFCE91"),null,mark,2.2,2.2);
             if(dim)dc.Pop();
         }

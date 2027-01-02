@@ -29,6 +29,7 @@
         var sheet='Workspace';
         if(doc.name==='SAITRI-Orbit.ai')sheet='Orbit';
         if(doc.name==='SAITRI-Pen.ai')sheet='Pen';
+        if(doc.name==='SAITRI-Stroke.ai')sheet='Stroke';
         var out=new File(doc.path+'/'+sheet+'.svg');
         out.encoding='UTF-8';out.lineFeed='Unix';
         if(!out.open('w'))throw Error(out.error);

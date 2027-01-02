@@ -108,6 +108,58 @@
         if(app.activeDocument.id!=doc.id||before==checksum(doc))throw Error("画笔没有留下可识别的笔迹。");
         doc.saveAs(new File(job.output),new PNGSaveOptions(),true,Extension.LOWERCASE);
     }
+    // Action descriptors never leave the running SATRI process. An option
+    // snapshot preserves pressure, size and tip edits made outside SATRI.
+    function unpack(bytes) {
+        var d=new ActionDescriptor();
+        d.fromStream(unescape(bytes));
+        return d;
+    }
+    function equal(a,b) {
+        return a.toStream()==b.toStream() || (typeof a.isEqual=="function" && a.isEqual(b));
+    }
+    function useOptions(tool,settings) {
+        if(app.currentTool!=tool)app.currentTool=tool;
+        if(app.currentTool!=tool)throw Error("未能返回原工具。");
+        if(!equal(opts(),settings))setopts(tool,settings);
+        return app.currentTool==tool && equal(opts(),settings);
+    }
+    function borrow() {
+        if(!app.documents.length || !supportedTool(app.currentTool))
+            return "ERROR|请先在 Photoshop 画布上选用画笔或橡皮擦。";
+        var original=app.currentTool,id=app.activeDocument.id,prior=opts();
+        if(job.nativeEraser && original=="eraserTool")return "ERROR|已经在用橡皮擦。";
+        if(!job.nativeEraser && job.tool && !supportedTool(job.tool))
+            return "ERROR|这支预设不支持临时使用。";
+        var saved=escape(prior.toStream());
+        if(!equal(unpack(saved),prior))return "ERROR|无法完整保留原画笔参数。";
+        var fg=app.foregroundColor,bg=app.backgroundColor,dialogs=app.displayDialogs,done=false;
+        try {
+            app.displayDialogs=DialogModes.NO;
+            if(job.nativeEraser)app.currentTool="eraserTool";
+            else pick();
+            if(!app.documents.length || app.activeDocument.id!=id ||
+                !supportedTool(app.currentTool) || (job.nativeEraser && app.currentTool!="eraserTool"))
+                throw Error("无法确认临时工具。");
+            var held=opts(),temporary=escape(held.toStream());
+            if(!equal(unpack(temporary),held))throw Error("无法核对临时画笔参数。");
+            if(original==app.currentTool && equal(prior,held))return "ERROR|已在使用这支笔，无需临时切换。";
+            done=true;
+            return ["LOAN",id,original,saved,app.currentTool,temporary].join("|");
+        } finally {
+            try {
+                if(!done && app.documents.length && app.activeDocument.id==id)useOptions(original,prior);
+                if(app.foregroundColor.rgb.hexValue!=fg.rgb.hexValue)app.foregroundColor=fg;
+                if(app.backgroundColor.rgb.hexValue!=bg.rgb.hexValue)app.backgroundColor=bg;
+            } finally {app.displayDialogs=dialogs;}
+        }
+    }
+    function giveBack() {
+        var v=job.state.split("|");
+        if(v.length!=5 || !app.documents.length || String(app.activeDocument.id)!=v[0] ||
+            app.currentTool!=v[3] || !supportedTool(v[1]) || !equal(opts(),unpack(v[4])))return "CHANGED";
+        return useOptions(v[1],unpack(v[2]))?"RESTORED":"CHANGED";
+    }
     function perform() {
         var previous=app.documents.length?app.activeDocument:null,original=app.currentTool;
         var fg=app.foregroundColor,bg=app.backgroundColor,dialogs=app.displayDialogs;
@@ -153,10 +205,13 @@
         return failure?"STOP|请检查 Photoshop 的"+failure+"，已停止实测。":result;
     }
     try {
+        if(job.op=="return")return giveBack();
+        if(job.op=="borrow" && job.nativeEraser)return borrow();
         var data=catalog();
         if(job.op=="read")return "OK|"+data.id+"\n"+data.names.join("|")+"\n"+data.tree;
         if(job.signature!=data.id || data.names[job.index-1]!=encodeURIComponent(job.name))
             return "STOP|Photoshop 画笔列表已变化，请刷新。";
+        if(job.op=="borrow")return borrow();
         if(job.op!="render"&&job.op!="select")return "ERROR|操作不可用。";
         if(job.op=="select"&&!app.documents.length)return "ERROR|请先在 Photoshop 打开绘画文档。";
         if(app.documents.length&&/typeTool|textTool/i.test(app.currentTool))return "STOP|请先退出文字编辑，切换到画笔后重试。";

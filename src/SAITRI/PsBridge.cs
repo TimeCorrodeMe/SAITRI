@@ -250,6 +250,45 @@ namespace AtriKeys
             if(response.StartsWith("ERROR|",StringComparison.Ordinal))return response.Substring(6);
             throw new InvalidOperationException(response.StartsWith("STOP|",StringComparison.Ordinal)?response.Substring(5):"Photoshop 未确认本次操作。");
         }
+        internal static string ToolName(string tool)
+        {
+            switch(tool)
+            {
+                case "eraserTool":return "橡皮擦";
+                case "smudgeTool":return "涂抹";
+                case "wetBrushTool":return "混合器画笔";
+                case "pencilTool":return "铅笔";
+                default:return "画笔";
+            }
+        }
+
+        internal static OrbitBorrow Borrow(PsLibrary library,OrbitBrush target,Func<bool> ready)
+        {
+            var p=target.Eraser?library.Items.FirstOrDefault():target.Ps;
+            Binding binding;
+            if(p==null||!Bound.TryGetValue(p,out binding)||!target.Eraser&&binding.Panel<0)
+                throw new InvalidOperationException("无法确定画笔，请刷新 Photoshop 画笔库。");
+            if(!Gate.Wait(0))throw new InvalidOperationException("Photoshop 正忙，请稍后再试。");
+            try
+            {
+                var response=Call(binding.Process,new {op="borrow",nativeEraser=target.Eraser,
+                    name=p.Name,index=p.Index,panel=binding.Panel,tool=p.Tool,sample=p.SampleId,
+                    signature=binding.Signature},ready);
+                if(!response.StartsWith("LOAN|",StringComparison.Ordinal))
+                    throw new InvalidOperationException(response.StartsWith("ERROR|",StringComparison.Ordinal)?
+                        response.Substring(6):"未能确认 Photoshop 画笔，请刷新后重试。");
+                string state=response.Substring(5);
+                var fields=state.Split('|');
+                if(fields.Length!=5)throw new InvalidOperationException("未能保存原画笔参数。");
+                return new OrbitBorrow{Original=ToolName(fields[1]),Return=active=>{
+                    if(!Gate.Wait(0))return false;
+                    try{return Call(binding.Process,new {op="return",state=state},active)=="RESTORED";}
+                    finally{Gate.Release();}
+                }};
+            }
+            finally{Gate.Release();}
+        }
+
         // Palette selections must never wait behind a batch render and fire
         // much later over a different document, dialog or focused control.
         internal static Task SelectOnCanvasAsync(PsPreset brush,Func<bool> focused)

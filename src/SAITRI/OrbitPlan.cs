@@ -16,22 +16,36 @@ namespace AtriKeys
         public int RingSize, Zone;
         public bool Left, Flick;
         public string[] Pins=new string[8];
+        public bool[] Once=new bool[8];
+        public OrbitTuning Tuning;
+
+        internal bool Temporary(int slot,OrbitBrush brush)
+        {
+            return slot>=0&&slot<Count&&brush!=null&&brush.Id!=null&&Pins[slot]==brush.Id&&
+                (Once[slot]||brush.Eraser);
+        }
 
         internal OrbitPlan Copy()
         {
             var p=(OrbitPlan)MemberwiseClone();
             p.Pins=(string[])Pins.Clone();
+            p.Once=(bool[])Once.Clone();
+            if(Tuning!=null)p.Tuning=Tuning.Copy();
             return p;
         }
 
         internal void Assign(int slot,string id)
         {
-            if(id!=null)
+            int earlier=id==null?-1:Array.IndexOf(Pins,id);
+            if(earlier==slot)return;
+            bool borrow=earlier>=0&&Once[earlier];
+            if(earlier>=0)
             {
-                int earlier=Array.IndexOf(Pins,id);
-                if(earlier>=0)Pins[earlier]=Pins[slot];
+                Pins[earlier]=Pins[slot];
+                Once[earlier]=Once[slot];
             }
             Pins[slot]=id;
+            Once[slot]=borrow;
         }
 
         internal void Rotate() { Start=(Start+(Left?Count-1:1))%Count; }
@@ -40,6 +54,7 @@ namespace AtriKeys
         {
             return RingSize>=-1&&RingSize<=1&&Zone>=-1&&Zone<=1&&
                 (Count==4||Count==6||Count==8)&&Start>=0&&Start<8 && Pins!=null && Pins.Length==8 &&
+                Once!=null&&Once.Length==8&&(Tuning==null||Tuning.Valid())&&
                 !String.IsNullOrWhiteSpace(Name)&&Name.Length<=32&&!Name.Any(Char.IsControl)&&Keys!=null&&Source!=null;
         }
     }

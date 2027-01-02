@@ -90,7 +90,7 @@ namespace AtriKeys
                 GuideStep("pen-hold","悬笔试按",
                     key==null?"先按住圆心练习。录入侧键后，悬笔试按可检查驱动是否支持长按。":
                     "把笔尖悬在板面上，按住侧键再松开。若驱动只对绘画软件生效，可用键盘试按。");
-                options.Children.Add(guide=new PenGuide(key,holdMs));
+                options.Children.Add(guide=new PenGuide(key,Delay));
                 Tell("试按只在本页生效。设置完成后，点「保存并应用」。");
                 if(MotionEnabled)CatalogEntrance(options,6,150);
             }

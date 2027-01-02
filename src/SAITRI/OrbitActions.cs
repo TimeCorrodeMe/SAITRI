@@ -67,7 +67,7 @@ namespace AtriKeys
                     mark.ToolTip=sample.Source;
                     if(sample.Mask==null)
                     {
-                        mark.Child=GuideIcons.Get("brush",Quiet,17);
+                        mark.Child=GuideIcons.Get(pen.Eraser?"one-eraser":"brush",Quiet,17);
                         return;
                     }
                     var mask=new ImageBrush(sample.Mask){Stretch=Stretch.Uniform};
@@ -90,20 +90,34 @@ namespace AtriKeys
 
             private void ShowPins(int at)
             {
+                ChooseBrush(at,false);
+            }
+
+            private void ChooseBrush(int at,bool loan)
+            {
                 if(catalog==null)return;
-                BackTo(ShowHome,"固定到首页  ·  "+(at+1)+" 号位");
+                BackTo(loan?(Action)ShowLoans:ShowHome,(loan?"借用一笔":"固定到首页")+"  ·  "+(at+1)+" 号位");
                 slot=at;wheel.Mark(at);
                 int page=wheel.Page;
                 var current=wheel.Item(at);
                 if(current!=null&&current.Id!=null)
                 {
-                    string label=page==0?"固定当前画笔":"将这支笔固定到首页";
+                    bool once=page==0&&Plan.Temporary(at,current);
                     Block(current.Name+"    "+current.Group);
-                    options.Children.Add(ActionButton(label,"orbit-pin",double.NaN,()=>Pin(current),true));
+                    if(!current.Eraser&&!loan&&!once)
+                    {
+                        string label=page==0?"固定当前画笔":"将这支笔固定到首页";
+                        options.Children.Add(ActionButton(label,"orbit-pin",double.NaN,()=>Pin(current,false,false)));
+                    }
+                    if(!current.Eraser||!once)
+                        options.Children.Add(ActionButton(once?"改为普通选笔":"临时用这支笔","one-stroke",double.NaN,
+                            ()=>Pin(current,!once,loan),true));
                 }
                 if(Plan.Pins[at]!=null)
-                    options.Children.Add(ActionButton("取消固定","undo",double.NaN,()=>Pin(null)));
-                var search=AddEntryField(options,"输入笔名或分组查找","查找要固定的画笔","");
+                    options.Children.Add(ActionButton("取消固定","undo",double.NaN,()=>Pin(null,false,loan)));
+                var search=AddEntryField(options,"输入笔名或分组查找",loan?"查找要借用的画笔":"查找要固定的画笔","");
+                if(loan)Tell("点选一支笔或橡皮擦，固定到首页并开启临时用一笔。");
+                else if(catalog.Erasers.Count>0)Tell("橡皮擦只临时使用一笔，抬笔后自动返回。");
                 var list=new StackPanel();
                 options.Children.Add(list);
                 int skip=0;
@@ -114,7 +128,7 @@ namespace AtriKeys
                     var tasks=new List<Task>();
                     list.Children.Clear();
                     string query=search.Text.Trim();
-                    var found=catalog.All.Where(b=>query==""||(b.Name??"").IndexOf(query,StringComparison.CurrentCultureIgnoreCase)>=0||
+                    var found=catalog.Erasers.Concat(catalog.All).Where(b=>query==""||(b.Name??"").IndexOf(query,StringComparison.CurrentCultureIgnoreCase)>=0||
                         (b.Group??"").IndexOf(query,StringComparison.CurrentCultureIgnoreCase)>=0).Skip(skip).Take(25).ToList();
                     foreach(var item in found.Take(24))
                     {
@@ -126,6 +140,12 @@ namespace AtriKeys
                             var pinned=Text((pos+1)+" 号",12,Accent);
                             DockPanel.SetDock(pinned,Dock.Right);line.Children.Add(pinned);
                         }
+                        if(pen.Eraser||Plan.Temporary(pos,pen))
+                        {
+                            var tag=Text("一笔",11.5,Accent,true);
+                            tag.Margin=new Thickness(4,0,5,0);
+                            DockPanel.SetDock(tag,Dock.Right);line.Children.Add(tag);
+                        }
                         var mark=new Border{Width=59,Height=34,Margin=new Thickness(0,0,11,0),CornerRadius=new CornerRadius(7),
                             Background=Subtle,VerticalAlignment=VerticalAlignment.Center};
                         DockPanel.SetDock(mark,Dock.Left);line.Children.Add(mark);
@@ -134,11 +154,12 @@ namespace AtriKeys
                         name.Children.Add(Text(pen.Name,13,Ink,true));
                         name.Children.Add(Text(String.IsNullOrEmpty(pen.Group)?"未分组":pen.Group,11.5,Muted));
                         line.Children.Add(name);
-                        var b=MakeButton("固定 "+pen.Name,line,Transparent,Hover,Transparent,double.NaN,46);
+                        var b=MakeButton((loan||pen.Eraser?"借用 ":"固定 ")+pen.Name,line,Transparent,Hover,Transparent,double.NaN,46);
                         b.HorizontalContentAlignment=HorizontalAlignment.Stretch;
                         b.IsEnabled=pen.Id!=null;
                         b.ToolTip=pen.Id==null?"同名画笔无法唯一识别":pen.Name+" · "+pen.Group;
-                        b.Click+=delegate{Pin(pen);};
+                        if(pen.Eraser) b.ToolTip=pen.Name+" · 仅临时用一笔";
+                        b.Click+=delegate{Pin(pen,loan||pen.Eraser,loan);};
                         list.Children.Add(b);
                     }
                     CompleteSamples(job,tasks);
@@ -158,16 +179,22 @@ namespace AtriKeys
                 {Tell("同名画笔无法唯一识别，请先在宿主中区分笔名。",true);return;}
                 if(b==null&&Plan.Pins[to]!=null)
                 {Tell("这个位置保留给暂时缺失的画笔，请先取消固定。",true);return;}
+                bool borrowA=Plan.Temporary(from,a),borrowB=Plan.Temporary(to,b);
                 Plan.Assign(to,a.Id);
                 if(b!=null)Plan.Assign(from,b.Id);
-                ShowHome();Edit();wheel.Indicate(to);
+                Plan.Once[to]=borrowA;Plan.Once[from]=borrowB;
+                bool keepLoans=loanList;
+                ShowHome();Edit();if(keepLoans)ShowLoans();wheel.Indicate(to);
                 Tell(catalog.Demo?"已在示例中调整位置。":b==null?"已固定画笔，保存后生效。":"两支笔已互换并固定，保存后生效。");
             }
 
-            private void Pin(OrbitBrush pen)
+            private void Pin(OrbitBrush pen,bool once,bool returnToLoan)
             {
                 if(slot<0)return;
-                Plan.Assign(slot,pen==null?null:pen.Id);ShowHome();Edit(true);
+                Plan.Assign(slot,pen==null?null:pen.Id);
+                Plan.Once[slot]=pen!=null&&(once||pen.Eraser);
+                ShowHome();Edit(true);
+                if(returnToLoan)ShowLoans();
             }
 
             private FrameworkElement KeyControl(bool open)
@@ -233,6 +260,7 @@ namespace AtriKeys
                         ((mods&ModifierKeys.Alt)!=0?0x20000:0)|((mods&ModifierKeys.Shift)!=0?0x40000:0));
                     return true;
                 }
+                if(tuning!=null)return HandleTuningKey(key,mods);
                 if(HandleTrialKey(key,mods))return true;
                 if(key==Key.Escape)
                 {
@@ -274,6 +302,7 @@ namespace AtriKeys
 
             private void Apply()
             {
+                if(tuning!=null){Tell("请先采用建议或返回。");return;}
                 EndTrial();StopRecording();CloseMenu();
                 if(catalog==null||catalog.Demo||read!=null)return;
                 if(!ps&&BrushPicker.Library()!=catalog.Profile){Tell("画笔库已更换，请先刷新。",true);return;}

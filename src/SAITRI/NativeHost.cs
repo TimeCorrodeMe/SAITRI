@@ -150,7 +150,7 @@ namespace AtriKeys
             brushMonitor.IsEnabled=shortcutInput.WatchingPainter;
             bool active=shortcutInput.PickerCanvas!=IntPtr.Zero;
             var settings=OrbitBook.Current;
-            if(!active)brushPicker.Cancel();
+            if(!active&&!brushPicker.DrawingStroke)brushPicker.Cancel();
             int open=active?settings.Open:0,back=active?settings.Previous:0;
             int side=active&&settings.Side>0?settings.Side:0;
             // Free stale bindings before registering any replacement. A key

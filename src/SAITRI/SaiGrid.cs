@@ -21,7 +21,13 @@ namespace AtriKeys
         private IntPtr groups, cells;
         private uint processId;
         private int originalGroup = -1, groupIndex = -1, previousTool = -1, activeTool = -1;
-        private int previousOffset;
+        private int previousOffset,initialOffset;
+        internal sealed class Position
+        {
+            internal IntPtr Window,Grid;
+            internal int Offset,Height,Width;
+            internal string Document;
+        }
         private int columnCount, cellWidth, cellHeight, gridWidth, gridHeight, offset;
         private int verticalEdge, horizontalEdge;
         private bool disposed, switched;
@@ -85,7 +91,7 @@ namespace AtriKeys
                 if (activeTool < 0) return Fail("请在 SAI2 中选中一支可见画笔。");
             }
             previousTool = activeTool;
-            previousOffset = offset;
+            initialOffset = previousOffset = offset;
             originalGroup = groupIndex;
             return true;
         }
@@ -94,7 +100,15 @@ namespace AtriKeys
         {
             var title = new StringBuilder(1024);
             GetWindowText(MainWindow, title, title.Capacity);
-            return title.ToString().TrimEnd(' ', '*');
+            return DocumentTitle(title.ToString());
+        }
+
+        // SAI 2 appends " (*)" on the very first mark of a clean canvas.
+        // Keep the rest of the title, including parentheses in a file name.
+        internal static string DocumentTitle(string title)
+        {
+            string key=title.TrimEnd(' ', '*');
+            return key.EndsWith(" (*)",StringComparison.Ordinal)?key.Substring(0,key.Length-4):key;
         }
 
         private static bool HasClass(IntPtr window)
@@ -359,14 +373,43 @@ namespace AtriKeys
 
         internal bool Select(SaiTool tool,Func<bool> active=null)
         {
+            if(tool==null||!tool.IsBrush||!profile.Brushes.Contains(tool))return Fail("请选择当前画笔库中的画笔。");
+            return SelectStrokeTool(tool,active);
+        }
+
+        internal bool SelectStrokeTool(SaiTool tool,Func<bool> active)
+        {
             shortcutActive=active;
             Error = null;
-            if (!Ready || tool == null || !tool.IsBrush || !profile.Brushes.Contains(tool))
+            if (!Ready || tool == null || !StrokeTool(tool) || !profile.Tools.Contains(tool))
                 return Fail("请选择当前画笔库中的画笔。");
             int index = profile.Groups.FindIndex(group => group.Id == tool.GroupId);
             if (!SwitchGroup(index)) return Fail("无法核对画笔组「"+tool.Group+"」。");
             if (!SelectSlot(tool.GridIndex)) return Fail("无法核对「"+tool.Name+"」的选中位置。");
             return true;
+        }
+
+        internal Position Bookmark()
+        {
+            return new Position{Window=MainWindow,Grid=cells,Offset=initialOffset,Height=cellHeight,
+                Width=gridWidth,Document=windowTitle};
+        }
+
+        internal bool ReturnTo(SaiTool tool,Position before,Func<bool> active)
+        {
+            shortcutActive=active;
+            if(MainWindow!=before.Window||cells!=before.Grid||cellHeight!=before.Height||
+                gridWidth!=before.Width||windowTitle!=before.Document||!Valid()||profile.HasChanged())return false;
+            int index=profile.Groups.FindIndex(g=>g.Id==tool.GroupId);
+            if(!SwitchGroup(index)||previousOffset<0||Math.Abs(before.Offset-offset)%cellHeight!=0)return false;
+            while(before.Offset!=offset)
+                if(!ScrollLine(offset<before.Offset))return false;
+            return SelectSlot(tool.GridIndex)&&CommitSelection(tool);
+        }
+
+        internal static bool StrokeTool(SaiTool tool)
+        {
+            return tool!=null&&(tool.IsBrush||tool.Kind=="eraser");
         }
 
         // A key may select an eraser, bucket or a whole tab, including tools

@@ -23,7 +23,7 @@ namespace AtriKeys
         internal OrbitPress(OrbitPlan plan,bool tap,int hold,int now)
         {
             Layout=new OrbitLayout(plan);
-            Tap=tap;Quick=plan.Flick;HoldMs=hold;start=now;Direction=-1;
+            Tap=tap;Quick=plan.Flick;HoldMs=plan.Tuning==null?hold:plan.Tuning.Hold;start=now;Direction=-1;
             State=tap||Quick?Mode.Waiting:Mode.Ring;
         }
 
@@ -35,7 +35,7 @@ namespace AtriKeys
             {
                 // A short attempt that turns back is never a request for the
                 // previous brush, even if its end point is the original pixel.
-                if(Distance>=12)moved=true;
+                if(Distance>=Layout.TapRadius)moved=true;
                 if(Elapsed>=HoldMs)State=Mode.Ring;
                 else if(Quick&&Distance>=Layout.FlickDistance)State=Mode.Flick;
                 else if(!Quick&&moved)State=Mode.Ring;

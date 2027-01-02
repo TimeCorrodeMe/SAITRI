@@ -69,6 +69,22 @@ namespace AtriKeys
             System.Windows.Automation.AutomationProperties.SetName(this,name.Text+" · "+hint.Text);
         }
 
+        internal void BorrowHint()
+        {
+            hint.Text="松开借用一笔";
+            System.Windows.Automation.AutomationProperties.SetName(this,name.Text+" · "+hint.Text);
+        }
+
+        internal void Borrow(string caption,string text,bool returned)
+        {
+            var glyph=(MotionIcon)GuideIcons.Get(returned?"one-return":"one-stroke",SaitriWindow.Accent,24);
+            medallion.Child=glyph;
+            glyph.SetActive(true);
+            name.Text=OrbitArt.DisplayName(caption,122,14,false);
+            hint.Text=text;
+            System.Windows.Automation.AutomationProperties.SetName(this,caption+" · "+text);
+        }
+
         internal void Reveal()
         {
             Background=OrbitArt.Wash("#FCFFFF","#F1F8F8","#20354A","#142239");

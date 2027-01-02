@@ -88,7 +88,14 @@ namespace AtriKeys
             {
                 if(trial==null)return;
                 Vector movement=point-trialOrigin;
-                var mode=trial.Sample(movement,released,now);
+                Vector gesture=movement;
+                if(Plan.Tuning!=null&&PresentationSource.FromVisual(wheel)!=null)
+                {
+                    var screen=PresentationSource.FromVisual(wheel).CompositionTarget.TransformFromDevice;
+                    gesture=(screen.Transform(wheel.PointToScreen(point))-screen.Transform(wheel.PointToScreen(trialOrigin)))*
+                        (OrbitLayout.Side/trial.Layout.Diameter);
+                }
+                var mode=trial.Sample(gesture,released,now);
                 bool waiting=mode==OrbitPress.Mode.Waiting;
                 bool tap=mode==OrbitPress.Mode.Previous;
                 bool flick=mode==OrbitPress.Mode.Flick;
@@ -110,7 +117,8 @@ namespace AtriKeys
                 }
                 string duration=trial.Elapsed<16?"不到 16 ms":trial.Elapsed+" ms";
                 bool trialPulse=trialKey!=0&&trial.Elapsed<32;
-                string result=tap?"轻按 · 返回上一支":item!=null?(flick?"快划":"长按")+" · "+item.Name:
+                string result=tap?"轻按 · 返回上一支":item!=null?(flick?"快划":"长按")+" · "+item.Name+
+                    (Plan.Temporary(hit,item)?" · 临时一笔":""):
                     hit>=0?"空位 · 已取消":"已取消";
                 if(guide!=null)guide.Report(source,trial.Elapsed,trial.HoldMs,result);
                 EndTrial();
@@ -124,6 +132,7 @@ namespace AtriKeys
 
             internal void EndTrial()
             {
+                if(tuning!=null)tuning.Abort(null);
                 StopDemo();trainingTimer.Stop();
                 if(trial==null)return;
                 if(guide!=null)guide.Cancel();
@@ -143,8 +152,9 @@ namespace AtriKeys
 
             internal bool TrialRepeat(Key key)
             {
-                if(!tablet||back!=null)return false;
                 int code=KeyInterop.VirtualKeyFromKey(key);
+                if(tuning!=null)return tuning.Busy||code==(mapped&255)||code==(trigger&255);
+                if(!tablet||back!=null)return false;
                 return recorder!=null||trial!=null||code==(mapped&255)||code==(trigger&255);
             }
 
@@ -169,6 +179,13 @@ namespace AtriKeys
 
             internal bool TrialUp(Key key)
             {
+                if(tuning!=null)
+                {
+                    int held=tuning.HeldKey;
+                    if(held==0||(held&255)!=KeyInterop.VirtualKeyFromKey(key)&&(held&Modifier(key))==0)return false;
+                    tuning.Sample(Mouse.GetPosition(tuning),Environment.TickCount,true);
+                    return true;
+                }
                 if(trial==null||trialKey==0)return false;
                 if((trialKey&255)!=KeyInterop.VirtualKeyFromKey(key)&&(trialKey&Modifier(key))==0)return false;
                 SampleTrial(Mouse.GetPosition(wheel),true,Environment.TickCount);

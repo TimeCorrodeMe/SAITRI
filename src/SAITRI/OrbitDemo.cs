@@ -70,7 +70,7 @@ namespace AtriKeys
                 if(wheel.Page!=0)wheel.Turn(-wheel.Page);
                 var model=Plan.Copy();
                 model.Flick=kind==2;
-                examplePress=new OrbitPress(model,true,holdMs,0);
+                examplePress=new OrbitPress(model,true,Delay,0);
                 var layout=examplePress.Layout;
                 int first=layout.Direction(model.Left?-1:1,kind==1?0:-1,-1);
                 demoSlot=-1;
@@ -79,13 +79,19 @@ namespace AtriKeys
                     int slot=(first+i)%layout.Count;
                     if(wheel.Item(slot)!=null){demoSlot=slot;break;}
                 }
+                if(kind==2)
+                {
+                    for(int i=0;i<layout.Count;i++)
+                        if(model.Temporary(i,wheel.Item(i))){demoSlot=i;break;}
+                }
                 if(kind!=0&&demoSlot<0){examplePress=null;Tell("首页没有画笔，点「布局与键位」添加。");return;}
                 demoKind=kind;demoStarted=Environment.TickCount;
                 Highlight(kind);
-                practiceHint.Text=kind==0?"轻按后原地松开":kind==1?"按住 "+holdMs+" ms，再移向画笔":
-                    "在 "+holdMs+" ms 内向目标短划";
+                practiceHint.Text=kind==0?"轻按后原地松开":kind==1?"按住 "+Delay+" ms，再移向画笔":
+                    "在 "+Delay+" ms 内向目标短划";
                 Tell(kind==0?"演示轻按 · 在最近用过的两支笔之间切换。":
                     kind==1?"演示长按 · 指向画笔后松开，退回圆心取消。":
+                    Plan.Flick&&model.Temporary(demoSlot,wheel.Item(demoSlot))?"演示快划 · 借用「"+wheel.Item(demoSlot).Name+"」，画一笔后自动返回。":
                     Plan.Flick?"演示快划 · 越过外圈也能选中，退回起点取消。":"演示快划 · 在右侧开启后即可使用。");
                 if(!MotionEnabled){DemoFrame(1);return;}
                 if(trace==null)trace=new OrbitTrace();
@@ -106,14 +112,14 @@ namespace AtriKeys
                 bool tap=demoKind==0,fast=demoKind==2;
                 double radius=tap?0:fast?(layout.FlickDistance+32)*Ramp((t-.14)/.32):(layout.Zone+28)*Ramp((t-.43)/.33);
                 var delta=layout.PointAt(layout.Angle(demoSlot),radius)-center;
-                int ms=(int)(holdMs*(fast?.78:tap?.5:2.55)*t);
+                int ms=(int)(Delay*(fast?.78:tap?.5:2.55)*t);
                 var mode=examplePress.Sample(delta,t>=1,ms);
                 int at=mode==OrbitPress.Mode.Flick?examplePress.Direction:
                     mode==OrbitPress.Mode.Ring?layout.Hit(center+delta,center,wheel.Selected):-1;
-                string label=tap?(t<.6?"按下再松开":"返回上一支"):fast?"快速划选":ms<holdMs?"按住等待展开":"指向画笔";
+                string label=tap?(t<.6?"按下再松开":"返回上一支"):fast?"快速划选":ms<Delay?"按住等待展开":"指向画笔";
                 double outAt=tap?.53:.80;
                 double fade=Ramp((t-outAt)/(1-outAt));
-                wheel.PracticeMeter(at,label,mode==OrbitPress.Mode.Waiting?(1-fade)*ms/holdMs:0);
+                wheel.PracticeMeter(at,label,mode==OrbitPress.Mode.Waiting?(1-fade)*ms/Delay:0);
                 if(trace!=null)
                 {
                     // Let the hub return while the contact halo is still

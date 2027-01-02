@@ -10,7 +10,7 @@ namespace AtriKeys
         internal const double Side=440, Origin=Side/2, Inner=82, Outer=200, Middle=142;
         internal readonly int Count, Start;
         internal readonly double Arc;
-        internal readonly double Zone, Diameter, FlickDistance;
+        internal readonly double Zone, Diameter, FlickDistance, TapRadius;
         internal readonly bool Left;
 
         internal OrbitLayout(OrbitPlan plan) : this(plan.Count,plan.Start)
@@ -19,13 +19,18 @@ namespace AtriKeys
             Zone=Inner+plan.Zone*12;
             Diameter=Side+plan.RingSize*72;
             FlickDistance=40+plan.Zone*12;
+            if(plan.Tuning!=null)
+            {
+                FlickDistance=plan.Tuning.Travel*Side/Diameter;
+                TapRadius=plan.Tuning.Slop*Side/Diameter;
+            }
         }
 
         internal OrbitLayout(int count,int start)
         {
             Count=count==4||count==6?count:8;
             Start=(start%Count+Count)%Count;
-            Arc=360.0/Count;Zone=Inner;Diameter=Side;FlickDistance=40;
+            Arc=360.0/Count;Zone=Inner;Diameter=Side;FlickDistance=40;TapRadius=12;
         }
 
         internal Point PointAt(double degrees,double radius)

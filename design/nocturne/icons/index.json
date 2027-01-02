@@ -5,6 +5,36 @@
   ],
   "icons": [
     {
+      "id": "one-stroke",
+      "label": "临时用一笔",
+      "group": "brushes"
+    },
+    {
+      "id": "one-return",
+      "label": "抬笔返回",
+      "group": "brushes"
+    },
+    {
+      "id": "one-eraser",
+      "label": "临时橡皮擦",
+      "group": "brushes"
+    },
+    {
+      "id": "pen-tune",
+      "label": "手势校准",
+      "group": "brushes"
+    },
+    {
+      "id": "pen-reach",
+      "label": "快划距离",
+      "group": "brushes"
+    },
+    {
+      "id": "pen-steady",
+      "label": "轻按容错",
+      "group": "brushes"
+    },
+    {
       "id": "pen-side",
       "label": "笔侧键",
       "group": "brushes"
